@@ -1,7 +1,11 @@
-// DeskMind : l'assistant IA d'un ticket (leçon 3). Complète le modèle de deskmind-rag.c4.
+// DeskMind : l'assistant IA d'un ticket et la validation humaine (leçon 3). Complète le modèle de deskmind-rag.c4.
 // Le LLM PROPOSE des appels d'outils ; notre code les valide, les autorise (contexte = jeton + ticket) et les exécute.
 
 model {
+
+  teamLead = actor 'Team lead / Head of support' {
+    description 'Valide ou refuse les remboursements au-delà de 100 € (team lead) ou de 500 € (head of support). Jamais sa propre demande.'
+  }
 
   extend deskmind.backend {
 
@@ -22,7 +26,7 @@ model {
       description 'Le SEUL passage vers une exécution : outil connu ? arguments valides (zod) ? timeout, erreurs lisibles par le modèle, journal sans les arguments.'
     }
     tools = component 'Outils' {
-      technology 'getCustomerAccount, getInvoices, searchKnowledge, computeRefund'
+      technology 'getCustomerAccount, getInvoices, searchKnowledge, computeRefund, proposeRefund'
       description 'Le client vient du contexte, jamais d’un argument. Résultats compacts, montants en centimes ET en texte.'
     }
     refundPolicy = component 'refund-policy' {
@@ -33,10 +37,21 @@ model {
       technology 'clients/ (contrats + version JSON)'
       description 'Traduisent le format des systèmes métier en types DeskMind compacts. Le tenant est obligatoire.'
     }
-    approvals = component 'Validation humaine' {
-      #aVenir
-      technology 'policies/approval.ts, approval_requests (étape 3.5)'
-      description 'L’agent propose un remboursement, le code décide qui doit l’approuver (100 € / 500 €), un humain valide.'
+    approvalPolicy = component 'approval-policy' {
+      technology 'policies/approval.ts (fonction pure)'
+      description 'Qui valide : ≤ 100 € agent, ≤ 500 € team lead, au-delà head of support. admin hors chaîne. Quatre yeux au-delà du niveau agent.'
+    }
+    approvalController = component 'approval-controller' {
+      technology 'GET /approvals, POST /approvals/:id/approve | reject'
+      description 'Valide la requête (zod) ; motif obligatoire pour un refus.'
+    }
+    approvalService = component 'ApprovalService' {
+      technology 'services/approval-service.ts'
+      description 'Revérifie le rôle du JETON à chaque décision (403), une seule décision (409), journal d’audit approval.decided. canDecide pour l’affichage.'
+    }
+    approvalRepository = component 'ApprovalRequestRepository' {
+      technology 'SQL explicite (pg)'
+      description 'Calcul figé à la demande. Une seule demande active (en attente ou approuvée) par facture : index unique partiel. Décision atomique (UPDATE … WHERE pending).'
     }
   }
 
@@ -69,14 +84,23 @@ model {
   agentController -> deskmind.front 'flux SSE : status, tool_call, tool_result, done' {
     technology 'SSE'
   }
-  agentService -> approvals 'proposeRefund (à venir)'
+  tools -> approvalPolicy 'proposeRefund : quel niveau ?'
+  tools -> approvalRepository 'proposeRefund : crée la demande (montant recalculé)'
+  approvalRepository -> deskmind.db 'approval_requests'
+  teamLead -> deskmind.front 'onglet Validations'
+  deskmind.front -> deskmind.backend.authenticate 'GET /approvals, POST approve | reject + JWT'
+  deskmind.backend.authenticate -> approvalController 'identité prouvée'
+  approvalController -> approvalService 'décision + note'
+  approvalService -> approvalPolicy 'canApprove(rôle du jeton, demande)'
+  approvalService -> approvalRepository 'lecture, décision atomique'
 }
 
 views {
 
   view agent of deskmind.backend {
     title 'Backend : les composants de l’assistant IA'
-    include client, deskmind.front, deskmind.backend.authenticate, agentController, agentService, llmComplete, toolRegistry, tools, refundPolicy, clients, approvals, deskmind.backend.retriever
+    include client, teamLead, deskmind.front, deskmind.backend.authenticate, agentController, agentService, llmComplete, toolRegistry, tools, refundPolicy, clients, deskmind.backend.retriever
+    include approvalPolicy, approvalController, approvalService, approvalRepository, deskmind.db
     include llm, crm, billing
     style element.tag = #aVenir {
       border dashed
@@ -107,5 +131,26 @@ views {
     llmComplete <- llm 'end_turn : réponse proposée, sources citées'
     agentController -> deskmind.front 'SSE : done (fait foi)'
     deskmind.front -> client 'étapes repliables + réponse « à relire avant envoi »'
+  }
+
+  dynamic view validation {
+    title 'Valider un remboursement : f1, 106,80 €'
+    description 'L’IA propose, le code fixe le montant et le niveau, un AUTRE humain du bon niveau décide.'
+
+    agentService -> toolRegistry 'tour 3 : proposeRefund(INV-2026-00097, double_charge), sans montant'
+    toolRegistry -> tools 'arguments stricts, contexte = jeton + ticket'
+    tools -> refundPolicy 'recalcul : 10 680 centimes'
+    tools -> approvalPolicy '10 680 > 10 000 → team lead'
+    tools -> approvalRepository 'demande pending (demandeur = agent-1)'
+    approvalRepository -> deskmind.db 'INSERT … ON CONFLICT DO NOTHING'
+    agentService -> agentController 'réponse : « en attente de validation », aucune promesse'
+    teamLead -> deskmind.front 'onglet Validations (compteur 1)'
+    deskmind.front -> deskmind.backend.authenticate 'POST /approvals/:id/approve + JWT lead-1'
+    deskmind.backend.authenticate -> approvalController 'rôle = team_lead'
+    approvalController -> approvalService 'approve'
+    approvalService -> approvalPolicy 'team lead ≥ niveau, lead-1 ≠ agent-1 → autorisé'
+    approvalService -> approvalRepository 'UPDATE … WHERE status = pending'
+    approvalService -> approvalController 'approved + journal approval.decided'
+    deskmind.front -> client 'ticket f1 : carte verte « Approuvée par lead-1 »'
   }
 }

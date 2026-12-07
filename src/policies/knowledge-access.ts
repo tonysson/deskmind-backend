@@ -6,6 +6,8 @@ import type { Audience } from "../types/knowledge.js";
 // Record<Role, …> : le jour où on ajoute un rôle, TypeScript refuse de compiler tant qu'on n'a pas décidé ici.
 const AUDIENCES_BY_ROLE: Record<Role, Audience[]> = {
   agent: ["public", "internal"],
+  team_lead: ["public", "internal"],
+  head_of_support: ["public", "internal"],
   admin: ["public", "internal"],
 };
 

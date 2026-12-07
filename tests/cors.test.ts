@@ -10,6 +10,7 @@ import { TicketSummaryService } from "../src/services/ticket-summary-service.js"
 import { TicketSummaryStreamService } from "../src/services/ticket-summary-stream-service.js";
 import { unusedAskService } from "./helpers/ask.js";  
 import { unusedAgentService } from "./helpers/agent.js";
+import { unusedApprovalService } from "./helpers/approvals.js";
 
 function buildApp() {
   const ticketService = new TicketService(new InMemoryTicketRepository());
@@ -18,7 +19,8 @@ function buildApp() {
     ticketSummaryService: new TicketSummaryService(ticketService, new FakeLlmProvider()),
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, new FakeLlmProvider()),
     askService: unusedAskService(),
-     agentService: unusedAgentService(),
+    agentService: unusedAgentService(),
+    approvalService: unusedApprovalService(),
     tokenVerifier: new JwtTokenVerifier("secret-de-test-de-plus-de-32-caracteres"),
     logger: pino({ level: "silent" }),
     corsOrigins: ["http://localhost:5173"],

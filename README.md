@@ -7,6 +7,7 @@ DeskMind est un **copilote de support B2B multi-tenant**. Un agent du support tr
 | **Résumé de ticket** | `POST /tickets/:id/summary` (et `/summary/stream`) | Le LLM résume le ticket. La version stream envoie le texte au fil de l'eau (SSE). |
 | **Question à la base de connaissances (RAG)** | `POST /ask` | Recherche hybride (plein texte + vecteurs) dans la doc du tenant, puis réponse **sourcée** (citations vérifiées). Si les sources ne suffisent pas, il répond « je ne sais pas ». |
 | **Assistant du ticket (agent avec outils)** | `POST /tickets/:id/assist` | Le LLM appelle des outils : compte client (CRM), factures, base de connaissances, calcul de remboursement (CGV art. 7). Il propose ensuite une réponse à l'agent humain. Les étapes sont diffusées en SSE. |
+| **Validation humaine des remboursements** | `GET /approvals`, `POST /approvals/:id/approve` \| `reject` | L'assistant ne rembourse jamais : il **crée une demande**. Le code fixe le montant et le niveau requis (≤ 100 € agent, ≤ 500 € team lead, au-delà head of support). Un autre humain du bon niveau décide. |
 
 > Le front (Vite + React + TanStack Query) est dans un dépôt séparé : `deskmind-frontend`.
 
@@ -96,7 +97,7 @@ Le modèle d'architecture est écrit en **[LikeC4](https://likec4.dev)** (archit
 | Fichier | Contenu | Vues |
 |---|---|---|
 | [`docs/deskmind-rag.c4`](docs/deskmind-rag.c4) | Contexte global + composants du RAG | `index` (vue d'ensemble), `backend`, `question` (parcours d'une question), `indexation` |
-| [`docs/deskmind-agent.c4`](docs/deskmind-agent.c4) | Composants de l'assistant (agent + outils) | `agent`, `assist` (parcours du ticket f1 « prélevé deux fois ») |
+| [`docs/deskmind-agent.c4`](docs/deskmind-agent.c4) | Composants de l'assistant (agent + outils) et de la validation humaine | `agent`, `assist` (parcours du ticket f1 « prélevé deux fois »), `validation` (de la demande à l'approbation) |
 | [`docs/tool-calling.c4`](docs/tool-calling.c4) | Le principe du tool calling, indépendamment du code | `tcIndex`, `tcCycle`, `tcSensitive` (action sensible, validation humaine) |
 
 Pour les ouvrir dans le navigateur (diagrammes interactifs) :
@@ -114,6 +115,10 @@ Pour les vérifier (utile en CI) : `npx likec4 validate docs`. Les éléments ma
 ### Les composants de l'assistant IA
 
 ![Composants de l'agent](docs/images/agent.png)
+
+### Valider un remboursement
+
+![Validation humaine](docs/images/validation.png)
 
 ### Les couches
 
@@ -150,6 +155,8 @@ Ces frontières sont **vérifiées par ESLint** (`no-restricted-imports`) :
 - **Les calculs sensibles sont dans le code.** Le montant d'un remboursement vient de `policies/refund-policy.ts` (en centimes), pas du LLM. Les montants arrivent déjà formatés en euros pour que le modèle les recopie sans convertir.
 - **Filtrage avant le score.** En RAG, le filtre tenant + audience s'applique **avant** le classement. Un document interne ne fuit jamais vers un rôle public.
 - **Citations vérifiées.** Une réponse ne peut citer que des sources réellement fournies au modèle.
+- **Le modèle propose, un humain dispose.** Aucun outil ne rembourse. `proposeRefund` n'a pas de champ montant (schéma strict) : le code recalcule. Le niveau d'approbation est décidé par `policies/approval.ts`, revérifié côté serveur avec le rôle du jeton à chaque décision. Principe des quatre yeux au-delà de 100 €. `admin` est hors de la chaîne.
+- **Pas de double remboursement.** Un index unique partiel interdit une 2e demande active (en attente ou approuvée) pour la même facture. Une décision est atomique (`UPDATE … WHERE status = 'pending'`).
 - **Budgets.** L'agent a un nombre de tours, de tokens par tour et de tokens au total limités. Il s'arrête proprement (`max_turns`, `budget_exceeded`, `truncated`).
 
 ## Évaluations
@@ -162,8 +169,8 @@ Résultats écrits dans `eval-results/` (non commité).
 
 ## Limites connues et suite
 
-- **Validation humaine** des actions sensibles (remboursement > seuil → team lead / head of support) : en cours (`#aVenir` dans les schémas).
-- Le modèle peut encore **promettre** un remboursement dans sa réponse : la règle passera dans le code et dans l'interface d'approbation.
+- Une demande **approuvée** n'est pas encore exécutée : le virement réel passera par le système de facturation via un job.
+- Le modèle peut encore, parfois, **promettre** un remboursement dans sa réponse : rien n'est exécuté sans validation, mais ces promesses doivent être mesurées par l'éval des scénarios.
 - Non-déterminisme : deux exécutions peuvent appeler un nombre d'outils différent. D'où les évals.
 - Les PDF de la base de connaissances ne sont pas encore indexés.
 - CRM et facturation sont **simulés** (`data/crm`, `data/billing`).

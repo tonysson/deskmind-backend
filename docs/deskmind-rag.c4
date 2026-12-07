@@ -138,7 +138,7 @@ views {
     title 'Vue d’ensemble'
     description 'DeskMind, ses utilisateurs, les services d’IA et les systèmes métier'
     // Liste explicite : tool-calling.c4 fait partie du même modèle, mais n’a rien à faire ici.
-    include client, deskmind, openaiEmbeddings, llm, crm, billing
+    include client, teamLead, deskmind, openaiEmbeddings, llm, crm, billing
   }
 
   view backend of backend {

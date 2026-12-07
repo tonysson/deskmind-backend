@@ -12,6 +12,7 @@ import { TicketSummaryService } from "../../src/services/ticket-summary-service.
 import { TicketSummaryStreamService } from "../../src/services/ticket-summary-stream-service.js";
 import { unusedAskService } from "../helpers/ask.js";
 import { unusedAgentService } from "../helpers/agent.js";
+import { unusedApprovalService } from "../helpers/approvals.js";
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";
 const PRIVATE_BODY = "Mon IBAN est FR76 1234 5678 9012";
@@ -36,6 +37,7 @@ async function setup() {
     agentService: unusedAgentService(),
     ticketSummaryService: new TicketSummaryService(tickets, llm),
     ticketSummaryStreamService: new TicketSummaryStreamService(tickets, new FakeLlmProvider()),
+    approvalService: unusedApprovalService(),
     tokenVerifier: new JwtTokenVerifier(SECRET),
     logger,
     askService: unusedAskService(),

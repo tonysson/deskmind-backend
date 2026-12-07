@@ -14,6 +14,7 @@ import { TicketSummaryStreamService } from "../src/services/ticket-summary-strea
 import { unusedAskService } from "./helpers/ask.js";  
 import { pino } from "pino";
 import { unusedAgentService } from "./helpers/agent.js";
+import { unusedApprovalService } from "./helpers/approvals.js";
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";
 
@@ -37,6 +38,7 @@ function buildApp(tickets: Ticket[] = [], llm: LlmProvider = new FakeLlmProvider
      agentService: unusedAgentService(),
     ticketSummaryService: new TicketSummaryService(ticketService, llm),
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, streamer),
+     approvalService: unusedApprovalService(),
     tokenVerifier: new JwtTokenVerifier(SECRET),
     logger: pino({ level: "silent" }),
     askService: unusedAskService(),

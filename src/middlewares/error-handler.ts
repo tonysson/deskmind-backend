@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler } from "express";
-import { NotFoundError, UnauthorizedError, ValidationError } from "../errors.js";
+import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from "../errors.js";
 import { LlmError } from "../llm/llm-error.js";
 import type { Logger } from "../observability/logger.js";
 import { currentContext } from "../observability/request-context.js";
@@ -8,6 +8,14 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (err, _req, res, _next) => {
     if (err instanceof UnauthorizedError) {
       res.status(401).json({ error: err.message });
+      return;
+    }
+    if (err instanceof ForbiddenError) {
+      res.status(403).json({ error: err.message });
+      return;
+    }
+    if (err instanceof ConflictError) {
+      res.status(409).json({ error: err.message });
       return;
     }
     if (err instanceof NotFoundError) {

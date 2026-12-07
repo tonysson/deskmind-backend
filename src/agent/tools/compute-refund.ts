@@ -1,9 +1,30 @@
 import { z } from "zod";
 import type { BillingClient } from "../../clients/billing-client.js";
 import type { CrmClient } from "../../clients/crm-client.js";
-import { computeRefund, REFUND_REASONS } from "../../policies/refund-policy.js";
+import { computeRefund, REFUND_REASONS, type RefundComputation, type RefundReason } from "../../policies/refund-policy.js";
 import { formatCents } from "./format-money.js";
-import { defineTool, ToolError } from "./tool.js";
+import { defineTool, ToolError, type ToolContext } from "./tool.js";
+
+// Charge les données DU CLIENT DU TICKET et applique la policy. Partagé par computeRefund et proposeRefund :
+// les deux outils calculent exactement de la même façon.
+export async function calculateRefund(
+  billing: BillingClient,
+  crm: CrmClient,
+  ctx: ToolContext,
+  invoiceId: string,
+  reason: RefundReason,
+  today: string,
+): Promise<RefundComputation> {
+  if (!ctx.customerId) throw new ToolError("no_customer_on_ticket");
+  const [invoice, account, otherInvoices] = await Promise.all([
+    billing.getInvoice(ctx.tenantId, ctx.customerId, invoiceId),
+    crm.getAccount(ctx.tenantId, ctx.customerId),
+    billing.listInvoices(ctx.tenantId, ctx.customerId, { limit: 24 }),
+  ]);
+  if (!invoice) throw new ToolError("invoice_not_found"); // y compris la facture d'un AUTRE client
+  if (!account) throw new ToolError("customer_not_found");
+  return computeRefund({ invoice, otherInvoices, account, reason, today });
+}
 
 // L'outil est un ADAPTATEUR : il va chercher les données (du client du ticket) et appelle la policy.
 // Le modèle choisit QUELLE facture et QUEL motif. Le code décide SI c'est remboursable et COMBIEN.
@@ -17,15 +38,7 @@ export function computeRefundTool(billing: BillingClient, crm: CrmClient, option
       reason: z.enum(REFUND_REASONS),
     }),
     async execute({ invoiceId, reason }, ctx) {
-      if (!ctx.customerId) throw new ToolError("no_customer_on_ticket");
-      const [invoice, account, otherInvoices] = await Promise.all([
-        billing.getInvoice(ctx.tenantId, ctx.customerId, invoiceId),
-        crm.getAccount(ctx.tenantId, ctx.customerId),
-        billing.listInvoices(ctx.tenantId, ctx.customerId, { limit: 24 }),
-      ]);
-      if (!invoice) throw new ToolError("invoice_not_found"); // y compris la facture d'un AUTRE client
-      if (!account) throw new ToolError("customer_not_found");
-      const result = computeRefund({ invoice, otherInvoices, account, reason, today: options.today() });
+      const result = await calculateRefund(billing, crm, ctx, invoiceId, reason, options.today());
       return result.eligible
         ? { ...result, amountHt: formatCents(result.amountHtCents), amountTtc: formatCents(result.amountTtcCents) }
         : result;

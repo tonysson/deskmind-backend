@@ -1,6 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { UnauthorizedError } from "../errors.js";
-import type { AuthContext, Role } from "./auth-context.js";
+import { isRole, type AuthContext, type Role } from "./auth-context.js";
 
 const ISSUER = "deskmind-dev";
 const AUDIENCE = "deskmind-api";
@@ -31,7 +31,7 @@ export class JwtTokenVerifier implements TokenVerifier {
     }
 
     const { sub, tenant_id, role } = payload;
-    if (typeof sub !== "string" || typeof tenant_id !== "string" || (role !== "agent" && role !== "admin")) {
+    if (typeof sub !== "string" || typeof tenant_id !== "string" || !isRole(role)) {
       throw new UnauthorizedError("Jeton incomplet");
     }
     return { userId: sub, tenantId: tenant_id, role };

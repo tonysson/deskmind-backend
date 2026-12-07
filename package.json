@@ -41,6 +41,7 @@
     "@types/supertest": "^7.2.1",
     "eslint": "^10.16.0",
     "likec4": "^1.56.0",
+    "node-pg-migrate": "^9.0.1",
     "pino-pretty": "^13.2.0",
     "supertest": "^7.3.2",
     "tsx": "^4.23.15",

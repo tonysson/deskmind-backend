@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import { computeRefundTool } from "./agent/tools/compute-refund.js";
 import { getCustomerAccountTool } from "./agent/tools/get-customer-account.js";
 import { getInvoicesTool } from "./agent/tools/get-invoices.js";
+import { proposeRefundTool } from "./agent/tools/propose-refund.js"; // 3.5
 import { searchKnowledgeTool } from "./agent/tools/search-knowledge.js";
 import { ToolRegistry } from "./agent/tools/tool-registry.js";
 import { createApp } from "./app.js";
@@ -15,10 +16,12 @@ import { OpenAiEmbeddingProvider } from "./embeddings/openai-embedding-provider.
 import { createLlm } from "./llm/create-llm-provider.js";
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
+import { PgApprovalRequestRepository } from "./repositories/approval-request-repository.js"; // 3.5
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { InMemoryTicketRepository } from "./repositories/ticket-repository.js";
 import { HybridRetriever } from "./retrieval/hybrid-retriever.js";
 import { AgentService } from "./services/agent-service.js";
+import { ApprovalService } from "./services/approval-service.js"; // 3.5
 import { AskService } from "./services/ask-service.js";
 import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
@@ -45,8 +48,17 @@ const crm = await JsonFileCrmClient.load("data/crm/customers.json");
 const billing = await JsonFileBillingClient.load("data/billing/invoices.json");
 // Les données du kit sont datées du 2026-11-28 : AGENT_TODAY permet de « jouer » à cette date. En production : absent.
 const today = () => process.env.AGENT_TODAY ?? new Date().toISOString().slice(0, 10);
+// Validation humaine : le MÊME repository pour l'outil (crée les demandes) et le service (les tranche).
+const approvals = new PgApprovalRequestRepository(pool); // 3.5
+const approvalService = new ApprovalService(approvals, logger); // 3.5
 const tools = new ToolRegistry(
-  [getCustomerAccountTool(crm), getInvoicesTool(billing), searchKnowledgeTool(retriever), computeRefundTool(billing, crm, { today })],
+  [
+    getCustomerAccountTool(crm),
+    getInvoicesTool(billing),
+    searchKnowledgeTool(retriever),
+    computeRefundTool(billing, crm, { today }),
+    proposeRefundTool(billing, crm, approvals, { today }), // 3.5
+  ],
   { logger },
 );
 const effort = process.env.AGENT_EFFORT;
@@ -61,6 +73,7 @@ const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:5173").split(
 
 const port = Number(process.env.PORT ?? 3000);
 const server = createApp({
+  approvalService, // 3.5
   ticketService,
   ticketSummaryService,
   ticketSummaryStreamService,

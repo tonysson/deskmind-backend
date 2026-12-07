@@ -13,6 +13,8 @@ import { TicketService } from "../src/services/ticket-service.js";
 import { TicketSummaryService } from "../src/services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "../src/services/ticket-summary-stream-service.js";
 import { unusedAskService } from "./helpers/ask.js";
+import { unusedApprovalService } from "./helpers/approvals.js"
+
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";
 const silent = pino({ level: "silent" });
@@ -39,6 +41,7 @@ function buildApp(turns: FakeTurn[]) {
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, llm),
     askService: unusedAskService(),
     agentService,
+    approvalService: unusedApprovalService(),
     tokenVerifier: new JwtTokenVerifier(SECRET),
     logger: silent,
   });

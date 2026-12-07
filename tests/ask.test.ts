@@ -15,6 +15,7 @@ import { TicketSummaryStreamService } from "../src/services/ticket-summary-strea
 import type { KnowledgeChunk } from "../src/types/knowledge.js";
 import { StubRetriever } from "./helpers/ask.js";
 import { unusedAgentService } from "./helpers/agent.js";
+import { unusedApprovalService } from "./helpers/approvals.js";
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";
 
@@ -37,6 +38,7 @@ function buildApp(streamer: LlmStreamProvider, retriever = new StubRetriever([cg
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, llm),
     askService: new AskService(retriever, llm, streamer),
      agentService: unusedAgentService(),
+    approvalService: unusedApprovalService(),
     tokenVerifier: new JwtTokenVerifier(SECRET),
     logger: pino({ level: "silent" }),
   });
