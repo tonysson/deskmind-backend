@@ -1,0 +1,164 @@
+import pg from "pg";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { PgKnowledgeChunkRepository, type StoredChunk } from "../../src/repositories/knowledge-chunk-repository.js";
+import type { KnowledgeChunk } from "../../src/types/knowledge.js";
+
+// Test d'INTÉGRATION : il parle à un vrai PostgreSQL (docker compose up -d, puis npm run test:db).
+// Sans DATABASE_URL, il est ignoré : `npx vitest run` reste rapide et marche sans Docker.
+const databaseUrl = process.env.DATABASE_URL;
+
+// Un vecteur de 1 536 dimensions qui pointe surtout dans la direction `axis` (la colonne impose cette taille).
+function vec(axis: number, noise = 0): number[] {
+  const v = new Array<number>(1536).fill(0);
+  v[axis] = 1;
+  v[axis + 1] = noise;
+  return v;
+}
+
+function stored(id: string, embedding: number[], overrides: Partial<KnowledgeChunk> = {}, model = "test-model"): StoredChunk {
+  return {
+    chunk: { id, documentId: id.split("#")[0] ?? id, tenantId: "factura", audience: "public", title: "T", section: "S", text: id, ...overrides },
+    contentHash: `hash-${id}`,
+    embeddingModel: model,
+    embedding,
+  };
+}
+
+describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", () => {
+  let pool: pg.Pool;
+  let client: pg.PoolClient;
+  let repo: PgKnowledgeChunkRepository;
+
+  beforeAll(() => {
+    pool = new pg.Pool({ connectionString: databaseUrl });
+  });
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  // Chaque test tourne dans une transaction annulée à la fin : la base (et ton index réel) reste intacte.
+  beforeEach(async () => {
+    client = await pool.connect();
+    await client.query("BEGIN");
+    await client.query("DELETE FROM knowledge_chunks"); // part d'une table vide… dans la transaction seulement
+    repo = new PgKnowledgeChunkRepository(client);
+  });
+  afterEach(async () => {
+    await client?.query("ROLLBACK");
+    client?.release();
+  });
+
+  it("enregistre des chunks puis les retrouve du plus proche au plus lointain", async () => {
+    await repo.upsert([stored("a#0", vec(0)), stored("b#0", vec(10)), stored("c#0", vec(0, 0.5))]);
+
+    const results = await repo.searchByVector(vec(0), "test-model", "factura", ["public"], 5);
+
+    expect(results.map((r) => r.chunk.id)).toEqual(["a#0", "c#0", "b#0"]);
+    expect(results[0]?.score).toBeCloseTo(1); // même direction
+    expect(results[2]?.score).toBeCloseTo(0); // perpendiculaire
+    expect(results[0]?.chunk).toMatchObject({ documentId: "a", tenantId: "factura", audience: "public" });
+  });
+
+  it("ne renvoie jamais un chunk d'un autre tenant, ni un chunk interne au public", async () => {
+    await repo.upsert([
+      stored("stocky#0", vec(0), { tenantId: "stocky" }),
+      stored("interne#0", vec(0), { audience: "internal" }),
+      stored("public#0", vec(10)),
+    ]);
+
+    const results = await repo.searchByVector(vec(0), "test-model", "factura", ["public"], 5);
+
+    expect(results.map((r) => r.chunk.id)).toEqual(["public#0"]);
+  });
+
+  it("ignore les vecteurs produits par un autre modèle", async () => {
+    await repo.upsert([stored("ancien#0", vec(0), {}, "ancien-modele"), stored("actuel#0", vec(10))]);
+
+    const results = await repo.searchByVector(vec(0), "test-model", "factura", ["public"], 5);
+
+    expect(results.map((r) => r.chunk.id)).toEqual(["actuel#0"]);
+  });
+
+  it("met à jour un chunk existant au lieu de le dupliquer, et supprime ceux qui ont disparu", async () => {
+    await repo.upsert([stored("a#0", vec(0)), stored("b#0", vec(1))]);
+    await repo.upsert([{ ...stored("a#0", vec(0)), contentHash: "nouveau" }]);
+
+    expect((await repo.fingerprints()).get("a#0")?.contentHash).toBe("nouveau");
+    expect(await repo.deleteAllExcept(["a#0"])).toBe(1);
+    expect([...(await repo.fingerprints()).keys()]).toEqual(["a#0"]);
+  });
+
+  it("refuse un vecteur qui n'a pas 1 536 dimensions", async () => {
+    await expect(repo.upsert([stored("court#0", [1, 0, 0])])).rejects.toThrow(/1536/);
+  });
+    it("recherche par mots : retrouve « prélèvement » pour « prélevé », avec ou sans accents", async () => {
+    await repo.upsert([
+      stored("cgv#4", vec(0), { text: "Erreur de facturation (double prélèvement) : remboursement sous 10 jours." }),
+      stored("relances#1", vec(1), { text: "Les relances partent à 9 h." }),
+    ]);
+
+    for (const question of ["J'ai été prélevé deux fois", "j ai ete preleve deux fois"]) {
+      const results = await repo.searchByText(question, "factura", ["public"], 5);
+      expect(results.map((r) => r.chunk.id)).toEqual(["cgv#4"]);
+    }
+  });
+
+  it("recherche par mots : OU entre les mots, et le chunk qui en contient le plus passe devant", async () => {
+    await repo.upsert([
+      stored("un-mot#0", vec(0), { text: "Le remboursement est possible." }),
+      stored("deux-mots#0", vec(1), { text: "Après un double prélèvement, remboursement sous 10 jours." }),
+    ]);
+
+    const results = await repo.searchByText("prélevé deux fois, quand suis-je remboursé ?", "factura", ["public"], 5);
+
+    expect(results.map((r) => r.chunk.id)).toEqual(["deux-mots#0", "un-mot#0"]);
+  });
+
+  it("recherche par mots : même filtre de sécurité que la recherche vectorielle", async () => {
+    await repo.upsert([
+      stored("stocky#0", vec(0), { tenantId: "stocky", text: "remboursement" }),
+      stored("interne#0", vec(0), { audience: "internal", text: "remboursement" }),
+      stored("public#0", vec(0), { text: "remboursement" }),
+    ]);
+
+    const results = await repo.searchByText("remboursé", "factura", ["public"], 5);
+
+    expect(results.map((r) => r.chunk.id)).toEqual(["public#0"]);
+  });
+    it("hybride : un chunk trouvé par les DEUX recherches passe devant ceux trouvés par une seule", async () => {
+    await repo.upsert([
+      stored("sens-seul#0", vec(0), { text: "Les relances partent à 9 h." }),               // proche en sens, aucun mot commun
+      stored("mots-seuls#0", vec(10), { text: "Le remboursement est possible." }),         // mot commun, sens éloigné
+      stored("les-deux#0", vec(0, 0.3), { text: "Double prélèvement : remboursement." }),  // proche en sens ET mots communs
+    ]);
+
+    const results = await repo.searchHybrid({
+      query: "J'ai été prélevé deux fois, quand suis-je remboursé ?",
+      vector: vec(0),
+      embeddingModel: "test-model",
+      tenantId: "factura",
+      audiences: ["public"],
+      k: 5,
+    });
+
+    expect(results[0]?.chunk.id).toBe("les-deux#0");
+    expect(results.map((r) => r.chunk.id).sort()).toEqual(["les-deux#0", "mots-seuls#0", "sens-seul#0"]);
+    // RRF avec k = 60 : 1er dans les deux listes → 1/61 + 1/61
+    expect(results[0]?.score).toBeCloseTo(2 / 61);
+  });
+
+  it("hybride : même filtre de sécurité, pour les deux recherches", async () => {
+    await repo.upsert([
+      stored("stocky#0", vec(0), { tenantId: "stocky", text: "remboursement" }),
+      stored("interne#0", vec(0), { audience: "internal", text: "remboursement" }),
+      stored("public#0", vec(10), { text: "relances" }),
+    ]);
+
+    const results = await repo.searchHybrid({
+      query: "remboursé", vector: vec(0), embeddingModel: "test-model",
+      tenantId: "factura", audiences: ["public"], k: 5,
+    });
+
+    expect(results.map((r) => r.chunk.id)).toEqual(["public#0"]);
+  });
+});

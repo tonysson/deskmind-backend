@@ -1,0 +1,27 @@
+# Infrastructure de DÉVELOPPEMENT : une base PostgreSQL avec l'extension pgvector.
+# Lancer : docker compose up -d     Arrêter : docker compose down     Tout effacer : docker compose down -v
+services:
+  db:
+    image: pgvector/pgvector:pg17 # PostgreSQL 17 + pgvector déjà installé
+    environment:
+      POSTGRES_USER: deskmind
+      POSTGRES_PASSWORD: deskmind # mot de passe de dev uniquement, jamais en production
+      POSTGRES_DB: deskmind
+    ports:
+      - "5433:5432" # port de ta machine : port du conteneur (5433 car 5432 est pris par un autre projet)
+    volumes:
+      - pgdata:/var/lib/postgresql/data # les données survivent à l'arrêt du conteneur
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deskmind -d deskmind"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  adminer:
+    image: adminer
+    ports:
+      - "8080:8080"
+    depends_on:
+      - db
+
+volumes:
+  pgdata:

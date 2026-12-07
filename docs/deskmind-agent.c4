@@ -1,0 +1,111 @@
+// DeskMind : l'assistant IA d'un ticket (leçon 3). Complète le modèle de deskmind-rag.c4.
+// Le LLM PROPOSE des appels d'outils ; notre code les valide, les autorise (contexte = jeton + ticket) et les exécute.
+
+model {
+
+  extend deskmind.backend {
+
+    agentController = component 'agent-controller' {
+      technology 'POST /tickets/:id/assist'
+      description 'Lit le ticket (404 avant le flux), construit le ToolContext à partir du JETON (tenant, utilisateur, rôle) et du TICKET (client). Rien ne vient du body.'
+    }
+    agentService = component 'AgentService' {
+      technology 'service + prompts/agent.ts'
+      description 'La boucle d’agent, sans framework : LLM → outils en parallèle → LLM… Limites : 6 tours, budget de tokens, max_tokens par tour. Seul « answered » donne une réponse.'
+    }
+    llmComplete = component 'LlmProvider' {
+      technology 'Anthropic SDK, réflexion adaptative'
+      description 'Un appel complet par tour, avec le menu des outils. Les blocs de réflexion sont renvoyés tels quels.'
+    }
+    toolRegistry = component 'ToolRegistry' {
+      technology 'agent/tools'
+      description 'Le SEUL passage vers une exécution : outil connu ? arguments valides (zod) ? timeout, erreurs lisibles par le modèle, journal sans les arguments.'
+    }
+    tools = component 'Outils' {
+      technology 'getCustomerAccount, getInvoices, searchKnowledge, computeRefund'
+      description 'Le client vient du contexte, jamais d’un argument. Résultats compacts, montants en centimes ET en texte.'
+    }
+    refundPolicy = component 'refund-policy' {
+      technology 'policies/refund-policy.ts (fonction pure)'
+      description 'Les CGV article 7 en code et en centimes : doublon, mauvais tarif, prorata annuel sous 30 jours.'
+    }
+    clients = component 'CrmClient, BillingClient' {
+      technology 'clients/ (contrats + version JSON)'
+      description 'Traduisent le format des systèmes métier en types DeskMind compacts. Le tenant est obligatoire.'
+    }
+    approvals = component 'Validation humaine' {
+      #aVenir
+      technology 'policies/approval.ts, approval_requests (étape 3.5)'
+      description 'L’agent propose un remboursement, le code décide qui doit l’approuver (100 € / 500 €), un humain valide.'
+    }
+  }
+
+  crm = external 'CRM' {
+    technology 'simulé : data/crm/customers.json'
+    description 'Comptes clients : plan, utilisateurs, statut, dates.'
+  }
+  billing = external 'Facturation' {
+    technology 'simulée : data/billing/invoices.json'
+    description 'Factures : périodes, montants, statut, moyen de paiement.'
+  }
+
+  // Relations de l'assistant
+  deskmind.front -> deskmind.backend.authenticate 'POST /tickets/:id/assist + JWT' {
+    technology 'HTTPS'
+  }
+  deskmind.backend.authenticate -> agentController 'identité prouvée (tenant, utilisateur, rôle)'
+  agentController -> agentService 'message du ticket + ToolContext'
+  agentService -> llmComplete 'historique + menu des outils'
+  llmComplete -> llm 'messages.create (tools)' {
+    technology 'HTTPS'
+  }
+  agentService -> toolRegistry 'appels proposés par le modèle'
+  toolRegistry -> tools 'arguments validés + contexte serveur'
+  tools -> clients 'lecture (client du ticket)'
+  tools -> deskmind.backend.retriever 'searchKnowledge : même filtre que /ask'
+  tools -> refundPolicy 'computeRefund'
+  clients -> crm 'compte'
+  clients -> billing 'factures'
+  agentController -> deskmind.front 'flux SSE : status, tool_call, tool_result, done' {
+    technology 'SSE'
+  }
+  agentService -> approvals 'proposeRefund (à venir)'
+}
+
+views {
+
+  view agent of deskmind.backend {
+    title 'Backend : les composants de l’assistant IA'
+    include client, deskmind.front, deskmind.backend.authenticate, agentController, agentService, llmComplete, toolRegistry, tools, refundPolicy, clients, approvals, deskmind.backend.retriever
+    include llm, crm, billing
+    style element.tag = #aVenir {
+      border dashed
+    }
+  }
+
+  dynamic view assist {
+    title 'Assister un ticket : « prélevé deux fois » (f1)'
+    description 'Le modèle choisit les outils ; le code fixe le client, valide, calcule ; l’humain relit avant d’envoyer.'
+
+    client -> deskmind.front 'ouvre le ticket f1, clique sur « Assister »'
+    deskmind.front -> deskmind.backend.authenticate 'POST /tickets/f1/assist + JWT (sans body)'
+    deskmind.backend.authenticate -> agentController 'tenant = factura, utilisateur, rôle = agent'
+    agentController -> agentService 'ticket f1 + ToolContext {client CUS-0042}'
+    agentService -> llmComplete 'tour 1 : message + menu des 4 outils'
+    llmComplete -> llm 'prompt'
+    llmComplete <- llm 'tool_use : getInvoices, searchKnowledge (en parallèle)'
+    agentService -> toolRegistry 'exécuter les 2 appels'
+    toolRegistry -> tools 'arguments validés, client = CUS-0042 (contexte)'
+    tools -> clients 'factures de CUS-0042'
+    tools -> deskmind.backend.retriever '« remboursement double prélèvement »'
+    agentService -> agentController 'tool_call puis tool_result (avec la durée)'
+    agentService -> llmComplete 'tour 2 : historique + résultats (même id)'
+    llmComplete <- llm 'tool_use : computeRefund(INV-2026-00097, double_charge)'
+    toolRegistry -> tools 'computeRefund'
+    tools -> refundPolicy 'doublon ? CGV 7.3 → 10 680 centimes (106,80 €)'
+    agentService -> llmComplete 'tour 3 : historique + résultat'
+    llmComplete <- llm 'end_turn : réponse proposée, sources citées'
+    agentController -> deskmind.front 'SSE : done (fait foi)'
+    deskmind.front -> client 'étapes repliables + réponse « à relire avant envoi »'
+  }
+}

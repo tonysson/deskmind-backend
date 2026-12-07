@@ -1,0 +1,4676 @@
+[
+  {
+    "id": "INV-2026-00001",
+    "tenant": "factura",
+    "customer_id": "CUS-0001",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4712"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00002",
+    "tenant": "factura",
+    "customer_id": "CUS-0001",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4712"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00003",
+    "tenant": "factura",
+    "customer_id": "CUS-0001",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "failed",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "4712"
+    },
+    "paid_at": null
+  },
+  {
+    "id": "INV-2026-00004",
+    "tenant": "factura",
+    "customer_id": "CUS-0002",
+    "issued_at": "2026-06-01",
+    "period_start": "2026-06-01",
+    "period_end": "2027-06-01",
+    "plan": "pro",
+    "description": "Abonnement pro annuel",
+    "amount_ht_cents": 37440,
+    "vat_cents": 7488,
+    "amount_ttc_cents": 44928,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8945"
+    },
+    "paid_at": "2026-06-01"
+  },
+  {
+    "id": "INV-2026-00005",
+    "tenant": "factura",
+    "customer_id": "CUS-0003",
+    "issued_at": "2026-04-01",
+    "period_start": "2026-04-01",
+    "period_end": "2027-03-31",
+    "plan": "enterprise",
+    "description": "Factura Enterprise - abonnement annuel",
+    "amount_ht_cents": 1440000,
+    "vat_cents": 288000,
+    "amount_ttc_cents": 1728000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "----"
+    },
+    "paid_at": "2026-04-01"
+  },
+  {
+    "id": "INV-2026-00006",
+    "tenant": "factura",
+    "customer_id": "CUS-0004",
+    "issued_at": "2026-01-01",
+    "period_start": "2026-01-01",
+    "period_end": "2027-01-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1570"
+    },
+    "paid_at": "2026-01-01"
+  },
+  {
+    "id": "INV-2026-00007",
+    "tenant": "factura",
+    "customer_id": "CUS-0005",
+    "issued_at": "2026-06-01",
+    "period_start": "2026-06-01",
+    "period_end": "2027-06-01",
+    "plan": "pro",
+    "description": "Abonnement pro annuel",
+    "amount_ht_cents": 37440,
+    "vat_cents": 7488,
+    "amount_ttc_cents": 44928,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3088"
+    },
+    "paid_at": "2026-06-01"
+  },
+  {
+    "id": "INV-2026-00008",
+    "tenant": "factura",
+    "customer_id": "CUS-0006",
+    "issued_at": "2026-04-01",
+    "period_start": "2026-04-01",
+    "period_end": "2027-04-01",
+    "plan": "pro",
+    "description": "Abonnement pro annuel",
+    "amount_ht_cents": 37440,
+    "vat_cents": 7488,
+    "amount_ttc_cents": 44928,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8653"
+    },
+    "paid_at": "2026-04-01"
+  },
+  {
+    "id": "INV-2026-00009",
+    "tenant": "factura",
+    "customer_id": "CUS-0007",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 250000,
+    "vat_cents": 50000,
+    "amount_ttc_cents": 300000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "3302"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00010",
+    "tenant": "factura",
+    "customer_id": "CUS-0007",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 250000,
+    "vat_cents": 50000,
+    "amount_ttc_cents": 300000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "3302"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00011",
+    "tenant": "factura",
+    "customer_id": "CUS-0007",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 250000,
+    "vat_cents": 50000,
+    "amount_ttc_cents": 300000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "3302"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00012",
+    "tenant": "factura",
+    "customer_id": "CUS-0008",
+    "issued_at": "2026-04-01",
+    "period_start": "2026-04-01",
+    "period_end": "2027-03-31",
+    "plan": "enterprise",
+    "description": "Factura Enterprise - abonnement annuel",
+    "amount_ht_cents": 3600000,
+    "vat_cents": 720000,
+    "amount_ttc_cents": 4320000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "----"
+    },
+    "paid_at": "2026-04-01"
+  },
+  {
+    "id": "INV-2026-00013",
+    "tenant": "factura",
+    "customer_id": "CUS-0009",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4448"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00014",
+    "tenant": "factura",
+    "customer_id": "CUS-0009",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4448"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00015",
+    "tenant": "factura",
+    "customer_id": "CUS-0009",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4448"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00016",
+    "tenant": "factura",
+    "customer_id": "CUS-0010",
+    "issued_at": "2026-02-01",
+    "period_start": "2026-02-01",
+    "period_end": "2027-02-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6026"
+    },
+    "paid_at": "2026-02-01"
+  },
+  {
+    "id": "INV-2026-00017",
+    "tenant": "factura",
+    "customer_id": "CUS-0011",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 5100,
+    "vat_cents": 1020,
+    "amount_ttc_cents": 6120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "5109"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00018",
+    "tenant": "factura",
+    "customer_id": "CUS-0011",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 5100,
+    "vat_cents": 1020,
+    "amount_ttc_cents": 6120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "5109"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00019",
+    "tenant": "factura",
+    "customer_id": "CUS-0011",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 5100,
+    "vat_cents": 1020,
+    "amount_ttc_cents": 6120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "5109"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00020",
+    "tenant": "factura",
+    "customer_id": "CUS-0012",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2027-09-01",
+    "plan": "business",
+    "description": "Abonnement business annuel",
+    "amount_ht_cents": 85440,
+    "vat_cents": 17088,
+    "amount_ttc_cents": 102528,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "5396"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00021",
+    "tenant": "factura",
+    "customer_id": "CUS-0013",
+    "issued_at": "2026-05-01",
+    "period_start": "2026-05-01",
+    "period_end": "2027-05-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7367"
+    },
+    "paid_at": "2026-05-01"
+  },
+  {
+    "id": "INV-2026-00022",
+    "tenant": "factura",
+    "customer_id": "CUS-0014",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9315"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00023",
+    "tenant": "factura",
+    "customer_id": "CUS-0014",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "9315"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00024",
+    "tenant": "factura",
+    "customer_id": "CUS-0014",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9315"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00025",
+    "tenant": "factura",
+    "customer_id": "CUS-0015",
+    "issued_at": "2026-08-01",
+    "period_start": "2026-08-01",
+    "period_end": "2027-08-01",
+    "plan": "pro",
+    "description": "Abonnement pro annuel",
+    "amount_ht_cents": 37440,
+    "vat_cents": 7488,
+    "amount_ttc_cents": 44928,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1168"
+    },
+    "paid_at": "2026-08-01"
+  },
+  {
+    "id": "INV-2026-00026",
+    "tenant": "factura",
+    "customer_id": "CUS-0016",
+    "issued_at": "2026-03-01",
+    "period_start": "2026-03-01",
+    "period_end": "2027-03-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2097"
+    },
+    "paid_at": "2026-03-01"
+  },
+  {
+    "id": "INV-2026-00027",
+    "tenant": "factura",
+    "customer_id": "CUS-0017",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "8466"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00028",
+    "tenant": "factura",
+    "customer_id": "CUS-0017",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8466"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00029",
+    "tenant": "factura",
+    "customer_id": "CUS-0017",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8466"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00030",
+    "tenant": "factura",
+    "customer_id": "CUS-0018",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4514"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00031",
+    "tenant": "factura",
+    "customer_id": "CUS-0018",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4514"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00032",
+    "tenant": "factura",
+    "customer_id": "CUS-0018",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4514"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00033",
+    "tenant": "factura",
+    "customer_id": "CUS-0019",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "1479"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00034",
+    "tenant": "factura",
+    "customer_id": "CUS-0019",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1479"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00035",
+    "tenant": "factura",
+    "customer_id": "CUS-0019",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "failed",
+    "payment_method": {
+      "type": "card",
+      "last4": "1479"
+    },
+    "paid_at": null
+  },
+  {
+    "id": "INV-2026-00036",
+    "tenant": "factura",
+    "customer_id": "CUS-0020",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2847"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00037",
+    "tenant": "factura",
+    "customer_id": "CUS-0020",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2847"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00038",
+    "tenant": "factura",
+    "customer_id": "CUS-0020",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2847"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00039",
+    "tenant": "factura",
+    "customer_id": "CUS-0021",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "5141"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00040",
+    "tenant": "factura",
+    "customer_id": "CUS-0021",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "5141"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00041",
+    "tenant": "factura",
+    "customer_id": "CUS-0021",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "5141"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00042",
+    "tenant": "factura",
+    "customer_id": "CUS-0022",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7995"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00043",
+    "tenant": "factura",
+    "customer_id": "CUS-0022",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7995"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00044",
+    "tenant": "factura",
+    "customer_id": "CUS-0022",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7995"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00045",
+    "tenant": "factura",
+    "customer_id": "CUS-0023",
+    "issued_at": "2026-11-10",
+    "period_start": "2026-11-10",
+    "period_end": "2027-11-10",
+    "plan": "pro",
+    "description": "Abonnement pro annuel",
+    "amount_ht_cents": 37440,
+    "vat_cents": 7488,
+    "amount_ttc_cents": 44928,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9066"
+    },
+    "paid_at": "2026-11-10"
+  },
+  {
+    "id": "INV-2026-00046",
+    "tenant": "factura",
+    "customer_id": "CUS-0024",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6877"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00047",
+    "tenant": "factura",
+    "customer_id": "CUS-0024",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6877"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00048",
+    "tenant": "factura",
+    "customer_id": "CUS-0024",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6877"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00049",
+    "tenant": "factura",
+    "customer_id": "CUS-0025",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6686"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00050",
+    "tenant": "factura",
+    "customer_id": "CUS-0025",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6686"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00051",
+    "tenant": "factura",
+    "customer_id": "CUS-0025",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6686"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00052",
+    "tenant": "factura",
+    "customer_id": "CUS-0026",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9652"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00053",
+    "tenant": "factura",
+    "customer_id": "CUS-0026",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9652"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00054",
+    "tenant": "factura",
+    "customer_id": "CUS-0026",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "failed",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "9652"
+    },
+    "paid_at": null
+  },
+  {
+    "id": "INV-2026-00055",
+    "tenant": "factura",
+    "customer_id": "CUS-0027",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4777"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00056",
+    "tenant": "factura",
+    "customer_id": "CUS-0027",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4777"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00057",
+    "tenant": "factura",
+    "customer_id": "CUS-0027",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4777"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00058",
+    "tenant": "factura",
+    "customer_id": "CUS-0028",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6855"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00059",
+    "tenant": "factura",
+    "customer_id": "CUS-0028",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6855"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00060",
+    "tenant": "factura",
+    "customer_id": "CUS-0028",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6855"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00061",
+    "tenant": "factura",
+    "customer_id": "CUS-0029",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8196"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00062",
+    "tenant": "factura",
+    "customer_id": "CUS-0029",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8196"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00063",
+    "tenant": "factura",
+    "customer_id": "CUS-0029",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8196"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00064",
+    "tenant": "factura",
+    "customer_id": "CUS-0030",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "4365"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00065",
+    "tenant": "factura",
+    "customer_id": "CUS-0030",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4365"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00066",
+    "tenant": "factura",
+    "customer_id": "CUS-0030",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4365"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00067",
+    "tenant": "factura",
+    "customer_id": "CUS-0031",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 5100,
+    "vat_cents": 1020,
+    "amount_ttc_cents": 6120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2731"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00068",
+    "tenant": "factura",
+    "customer_id": "CUS-0031",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 5100,
+    "vat_cents": 1020,
+    "amount_ttc_cents": 6120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2731"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00069",
+    "tenant": "factura",
+    "customer_id": "CUS-0031",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 5100,
+    "vat_cents": 1020,
+    "amount_ttc_cents": 6120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2731"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00070",
+    "tenant": "factura",
+    "customer_id": "CUS-0032",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "5951"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00071",
+    "tenant": "factura",
+    "customer_id": "CUS-0032",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "5951"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00072",
+    "tenant": "factura",
+    "customer_id": "CUS-0032",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "5951"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00073",
+    "tenant": "factura",
+    "customer_id": "CUS-0033",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7026"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00074",
+    "tenant": "factura",
+    "customer_id": "CUS-0033",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7026"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00075",
+    "tenant": "factura",
+    "customer_id": "CUS-0033",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "7026"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00076",
+    "tenant": "factura",
+    "customer_id": "CUS-0034",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4386"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00077",
+    "tenant": "factura",
+    "customer_id": "CUS-0034",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4386"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00078",
+    "tenant": "factura",
+    "customer_id": "CUS-0034",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4386"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00079",
+    "tenant": "factura",
+    "customer_id": "CUS-0035",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7074"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00080",
+    "tenant": "factura",
+    "customer_id": "CUS-0035",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7074"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00081",
+    "tenant": "factura",
+    "customer_id": "CUS-0035",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "7074"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00082",
+    "tenant": "factura",
+    "customer_id": "CUS-0036",
+    "issued_at": "2026-08-01",
+    "period_start": "2026-08-01",
+    "period_end": "2027-08-01",
+    "plan": "pro",
+    "description": "Abonnement pro annuel",
+    "amount_ht_cents": 37440,
+    "vat_cents": 7488,
+    "amount_ttc_cents": 44928,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4065"
+    },
+    "paid_at": "2026-08-01"
+  },
+  {
+    "id": "INV-2026-00083",
+    "tenant": "factura",
+    "customer_id": "CUS-0037",
+    "issued_at": "2026-04-01",
+    "period_start": "2026-04-01",
+    "period_end": "2027-03-31",
+    "plan": "enterprise",
+    "description": "Factura Enterprise - abonnement annuel",
+    "amount_ht_cents": 2040000,
+    "vat_cents": 408000,
+    "amount_ttc_cents": 2448000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "----"
+    },
+    "paid_at": "2026-04-01"
+  },
+  {
+    "id": "INV-2026-00084",
+    "tenant": "factura",
+    "customer_id": "CUS-0038",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "1711"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00085",
+    "tenant": "factura",
+    "customer_id": "CUS-0038",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1711"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00086",
+    "tenant": "factura",
+    "customer_id": "CUS-0038",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "1711"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00087",
+    "tenant": "factura",
+    "customer_id": "CUS-0039",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9922"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00088",
+    "tenant": "factura",
+    "customer_id": "CUS-0039",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9922"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00089",
+    "tenant": "factura",
+    "customer_id": "CUS-0039",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9922"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00090",
+    "tenant": "factura",
+    "customer_id": "CUS-0040",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "8474"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00091",
+    "tenant": "factura",
+    "customer_id": "CUS-0040",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "8474"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00092",
+    "tenant": "factura",
+    "customer_id": "CUS-0040",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8474"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00093",
+    "tenant": "factura",
+    "customer_id": "CUS-0041",
+    "issued_at": "2026-04-01",
+    "period_start": "2026-04-01",
+    "period_end": "2027-03-31",
+    "plan": "enterprise",
+    "description": "Factura Enterprise - abonnement annuel",
+    "amount_ht_cents": 3120000,
+    "vat_cents": 624000,
+    "amount_ttc_cents": 3744000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "----"
+    },
+    "paid_at": "2026-04-01"
+  },
+  {
+    "id": "INV-2026-00094",
+    "tenant": "factura",
+    "customer_id": "CUS-0042",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6932"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00095",
+    "tenant": "factura",
+    "customer_id": "CUS-0042",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6932"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00096",
+    "tenant": "factura",
+    "customer_id": "CUS-0042",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6932"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00097",
+    "tenant": "factura",
+    "customer_id": "CUS-0042",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6932"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00098",
+    "tenant": "factura",
+    "customer_id": "CUS-0043",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1867"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00099",
+    "tenant": "factura",
+    "customer_id": "CUS-0043",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1867"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00100",
+    "tenant": "factura",
+    "customer_id": "CUS-0043",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1867"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00101",
+    "tenant": "factura",
+    "customer_id": "CUS-0044",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8075"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00102",
+    "tenant": "factura",
+    "customer_id": "CUS-0044",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8075"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00103",
+    "tenant": "factura",
+    "customer_id": "CUS-0044",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8075"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00104",
+    "tenant": "factura",
+    "customer_id": "CUS-0045",
+    "issued_at": "2026-03-01",
+    "period_start": "2026-03-01",
+    "period_end": "2027-03-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9265"
+    },
+    "paid_at": "2026-03-01"
+  },
+  {
+    "id": "INV-2026-00105",
+    "tenant": "factura",
+    "customer_id": "CUS-0046",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2062"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00106",
+    "tenant": "factura",
+    "customer_id": "CUS-0046",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "2062"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00107",
+    "tenant": "factura",
+    "customer_id": "CUS-0046",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2062"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00108",
+    "tenant": "factura",
+    "customer_id": "CUS-0047",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "7729"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00109",
+    "tenant": "factura",
+    "customer_id": "CUS-0047",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "7729"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00110",
+    "tenant": "factura",
+    "customer_id": "CUS-0047",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7729"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00111",
+    "tenant": "factura",
+    "customer_id": "CUS-0048",
+    "issued_at": "2026-02-01",
+    "period_start": "2026-02-01",
+    "period_end": "2027-02-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4767"
+    },
+    "paid_at": "2026-02-01"
+  },
+  {
+    "id": "INV-2026-00112",
+    "tenant": "factura",
+    "customer_id": "CUS-0049",
+    "issued_at": "2026-04-01",
+    "period_start": "2026-04-01",
+    "period_end": "2027-03-31",
+    "plan": "enterprise",
+    "description": "Factura Enterprise - abonnement annuel",
+    "amount_ht_cents": 3240000,
+    "vat_cents": 648000,
+    "amount_ttc_cents": 3888000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "----"
+    },
+    "paid_at": "2026-04-01"
+  },
+  {
+    "id": "INV-2026-00113",
+    "tenant": "factura",
+    "customer_id": "CUS-0050",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3012"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00114",
+    "tenant": "factura",
+    "customer_id": "CUS-0050",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3012"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00115",
+    "tenant": "factura",
+    "customer_id": "CUS-0050",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 4500,
+    "vat_cents": 900,
+    "amount_ttc_cents": 5400,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "3012"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00116",
+    "tenant": "factura",
+    "customer_id": "CUS-0051",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9249"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00117",
+    "tenant": "factura",
+    "customer_id": "CUS-0051",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9249"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00118",
+    "tenant": "factura",
+    "customer_id": "CUS-0051",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "9249"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00119",
+    "tenant": "factura",
+    "customer_id": "CUS-0052",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 10100,
+    "vat_cents": 2020,
+    "amount_ttc_cents": 12120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9706"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00120",
+    "tenant": "factura",
+    "customer_id": "CUS-0052",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 10100,
+    "vat_cents": 2020,
+    "amount_ttc_cents": 12120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9706"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00121",
+    "tenant": "factura",
+    "customer_id": "CUS-0052",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 10100,
+    "vat_cents": 2020,
+    "amount_ttc_cents": 12120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9706"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00122",
+    "tenant": "factura",
+    "customer_id": "CUS-0053",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6628"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00123",
+    "tenant": "factura",
+    "customer_id": "CUS-0053",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6628"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00124",
+    "tenant": "factura",
+    "customer_id": "CUS-0053",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "failed",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6628"
+    },
+    "paid_at": null
+  },
+  {
+    "id": "INV-2026-00125",
+    "tenant": "factura",
+    "customer_id": "CUS-0054",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 150000,
+    "vat_cents": 30000,
+    "amount_ttc_cents": 180000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "5201"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00126",
+    "tenant": "factura",
+    "customer_id": "CUS-0054",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 150000,
+    "vat_cents": 30000,
+    "amount_ttc_cents": 180000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "5201"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00127",
+    "tenant": "factura",
+    "customer_id": "CUS-0054",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 150000,
+    "vat_cents": 30000,
+    "amount_ttc_cents": 180000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "5201"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00128",
+    "tenant": "factura",
+    "customer_id": "CUS-0055",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7984"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00129",
+    "tenant": "factura",
+    "customer_id": "CUS-0055",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "7984"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00130",
+    "tenant": "factura",
+    "customer_id": "CUS-0055",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "failed",
+    "payment_method": {
+      "type": "card",
+      "last4": "7984"
+    },
+    "paid_at": null
+  },
+  {
+    "id": "INV-2026-00131",
+    "tenant": "factura",
+    "customer_id": "CUS-0056",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "8938"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00132",
+    "tenant": "factura",
+    "customer_id": "CUS-0056",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8938"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00133",
+    "tenant": "factura",
+    "customer_id": "CUS-0056",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8938"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00134",
+    "tenant": "factura",
+    "customer_id": "CUS-0057",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "9382"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00135",
+    "tenant": "factura",
+    "customer_id": "CUS-0057",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9382"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00136",
+    "tenant": "factura",
+    "customer_id": "CUS-0057",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9382"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00137",
+    "tenant": "factura",
+    "customer_id": "CUS-0058",
+    "issued_at": "2026-05-01",
+    "period_start": "2026-05-01",
+    "period_end": "2027-05-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8941"
+    },
+    "paid_at": "2026-05-01"
+  },
+  {
+    "id": "INV-2026-00138",
+    "tenant": "factura",
+    "customer_id": "CUS-0059",
+    "issued_at": "2026-08-01",
+    "period_start": "2026-08-01",
+    "period_end": "2027-08-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4790"
+    },
+    "paid_at": "2026-08-01"
+  },
+  {
+    "id": "INV-2026-00139",
+    "tenant": "factura",
+    "customer_id": "CUS-0060",
+    "issued_at": "2026-02-01",
+    "period_start": "2026-02-01",
+    "period_end": "2027-02-01",
+    "plan": "starter",
+    "description": "Abonnement starter annuel",
+    "amount_ht_cents": 14400,
+    "vat_cents": 2880,
+    "amount_ttc_cents": 17280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "5344"
+    },
+    "paid_at": "2026-02-01"
+  },
+  {
+    "id": "INV-2026-00140",
+    "tenant": "factura",
+    "customer_id": "CUS-0061",
+    "issued_at": "2026-03-01",
+    "period_start": "2026-03-01",
+    "period_end": "2027-03-01",
+    "plan": "pro",
+    "description": "Abonnement pro annuel",
+    "amount_ht_cents": 37440,
+    "vat_cents": 7488,
+    "amount_ttc_cents": 44928,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9423"
+    },
+    "paid_at": "2026-03-01"
+  },
+  {
+    "id": "INV-2026-00141",
+    "tenant": "factura",
+    "customer_id": "CUS-0062",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7852"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00142",
+    "tenant": "factura",
+    "customer_id": "CUS-0062",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7852"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00143",
+    "tenant": "factura",
+    "customer_id": "CUS-0062",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7852"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00144",
+    "tenant": "factura",
+    "customer_id": "CUS-0063",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1590"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00145",
+    "tenant": "factura",
+    "customer_id": "CUS-0063",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1590"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00146",
+    "tenant": "factura",
+    "customer_id": "CUS-0063",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1590"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00147",
+    "tenant": "factura",
+    "customer_id": "CUS-0064",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1429"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00148",
+    "tenant": "factura",
+    "customer_id": "CUS-0064",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "1429"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00149",
+    "tenant": "factura",
+    "customer_id": "CUS-0064",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "1429"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00150",
+    "tenant": "factura",
+    "customer_id": "CUS-0065",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6630"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00151",
+    "tenant": "factura",
+    "customer_id": "CUS-0065",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6630"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00152",
+    "tenant": "factura",
+    "customer_id": "CUS-0065",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6630"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00153",
+    "tenant": "factura",
+    "customer_id": "CUS-0066",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3106"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00154",
+    "tenant": "factura",
+    "customer_id": "CUS-0066",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3106"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00155",
+    "tenant": "factura",
+    "customer_id": "CUS-0066",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "3106"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00156",
+    "tenant": "factura",
+    "customer_id": "CUS-0067",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4469"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00157",
+    "tenant": "factura",
+    "customer_id": "CUS-0067",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4469"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00158",
+    "tenant": "factura",
+    "customer_id": "CUS-0067",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "4469"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00159",
+    "tenant": "factura",
+    "customer_id": "CUS-0068",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7133"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00160",
+    "tenant": "factura",
+    "customer_id": "CUS-0068",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7133"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00161",
+    "tenant": "factura",
+    "customer_id": "CUS-0068",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7133"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00162",
+    "tenant": "factura",
+    "customer_id": "CUS-0069",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "8246"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00163",
+    "tenant": "factura",
+    "customer_id": "CUS-0069",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8246"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00164",
+    "tenant": "factura",
+    "customer_id": "CUS-0069",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "8246"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00165",
+    "tenant": "factura",
+    "customer_id": "CUS-0070",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "4323"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00166",
+    "tenant": "factura",
+    "customer_id": "CUS-0070",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4323"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00167",
+    "tenant": "factura",
+    "customer_id": "CUS-0070",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4323"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00168",
+    "tenant": "factura",
+    "customer_id": "CUS-0071",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8835"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00169",
+    "tenant": "factura",
+    "customer_id": "CUS-0071",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8835"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00170",
+    "tenant": "factura",
+    "customer_id": "CUS-0071",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8835"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00171",
+    "tenant": "factura",
+    "customer_id": "CUS-0072",
+    "issued_at": "2026-03-01",
+    "period_start": "2026-03-01",
+    "period_end": "2027-03-01",
+    "plan": "business",
+    "description": "Abonnement business annuel",
+    "amount_ht_cents": 108480,
+    "vat_cents": 21696,
+    "amount_ttc_cents": 130176,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "5319"
+    },
+    "paid_at": "2026-03-01"
+  },
+  {
+    "id": "INV-2026-00172",
+    "tenant": "factura",
+    "customer_id": "CUS-0073",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4621"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00173",
+    "tenant": "factura",
+    "customer_id": "CUS-0073",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4621"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00174",
+    "tenant": "factura",
+    "customer_id": "CUS-0073",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4621"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00175",
+    "tenant": "factura",
+    "customer_id": "CUS-0074",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 10100,
+    "vat_cents": 2020,
+    "amount_ttc_cents": 12120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2820"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00176",
+    "tenant": "factura",
+    "customer_id": "CUS-0074",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 10100,
+    "vat_cents": 2020,
+    "amount_ttc_cents": 12120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2820"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00177",
+    "tenant": "factura",
+    "customer_id": "CUS-0074",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 10100,
+    "vat_cents": 2020,
+    "amount_ttc_cents": 12120,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2820"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00178",
+    "tenant": "factura",
+    "customer_id": "CUS-0075",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6272"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00179",
+    "tenant": "factura",
+    "customer_id": "CUS-0075",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6272"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00180",
+    "tenant": "factura",
+    "customer_id": "CUS-0075",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6272"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00181",
+    "tenant": "factura",
+    "customer_id": "CUS-0076",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 330000,
+    "vat_cents": 66000,
+    "amount_ttc_cents": 396000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "2104"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00182",
+    "tenant": "factura",
+    "customer_id": "CUS-0076",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 330000,
+    "vat_cents": 66000,
+    "amount_ttc_cents": 396000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "2104"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00183",
+    "tenant": "factura",
+    "customer_id": "CUS-0076",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 330000,
+    "vat_cents": 66000,
+    "amount_ttc_cents": 396000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "2104"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00184",
+    "tenant": "factura",
+    "customer_id": "CUS-0077",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 350000,
+    "vat_cents": 70000,
+    "amount_ttc_cents": 420000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "5685"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00185",
+    "tenant": "factura",
+    "customer_id": "CUS-0077",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 350000,
+    "vat_cents": 70000,
+    "amount_ttc_cents": 420000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "5685"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00186",
+    "tenant": "factura",
+    "customer_id": "CUS-0077",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "enterprise",
+    "description": "Abonnement enterprise mensuel",
+    "amount_ht_cents": 350000,
+    "vat_cents": 70000,
+    "amount_ttc_cents": 420000,
+    "status": "paid",
+    "payment_method": {
+      "type": "transfer",
+      "last4": "5685"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00187",
+    "tenant": "factura",
+    "customer_id": "CUS-0078",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "9266"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00188",
+    "tenant": "factura",
+    "customer_id": "CUS-0078",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9266"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00189",
+    "tenant": "factura",
+    "customer_id": "CUS-0078",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "business",
+    "description": "Abonnement business mensuel",
+    "amount_ht_cents": 8900,
+    "vat_cents": 1780,
+    "amount_ttc_cents": 10680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9266"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00190",
+    "tenant": "factura",
+    "customer_id": "CUS-0079",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8950"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00191",
+    "tenant": "factura",
+    "customer_id": "CUS-0079",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8950"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00192",
+    "tenant": "factura",
+    "customer_id": "CUS-0079",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "pro",
+    "description": "Abonnement pro mensuel",
+    "amount_ht_cents": 3900,
+    "vat_cents": 780,
+    "amount_ttc_cents": 4680,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "8950"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00193",
+    "tenant": "factura",
+    "customer_id": "CUS-0080",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2684"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00194",
+    "tenant": "factura",
+    "customer_id": "CUS-0080",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "starter",
+    "description": "Abonnement starter mensuel",
+    "amount_ht_cents": 1500,
+    "vat_cents": 300,
+    "amount_ttc_cents": 1800,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "2684"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00195",
+    "tenant": "stocky",
+    "customer_id": "STK-0001",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1757"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00196",
+    "tenant": "stocky",
+    "customer_id": "STK-0001",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1757"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00197",
+    "tenant": "stocky",
+    "customer_id": "STK-0001",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1757"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00198",
+    "tenant": "stocky",
+    "customer_id": "STK-0002",
+    "issued_at": "2026-04-01",
+    "period_start": "2026-04-01",
+    "period_end": "2027-04-01",
+    "plan": "team",
+    "description": "Abonnement team annuel",
+    "amount_ht_cents": 56640,
+    "vat_cents": 11328,
+    "amount_ttc_cents": 67968,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "8807"
+    },
+    "paid_at": "2026-04-01"
+  },
+  {
+    "id": "INV-2026-00199",
+    "tenant": "stocky",
+    "customer_id": "STK-0003",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9669"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00200",
+    "tenant": "stocky",
+    "customer_id": "STK-0003",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9669"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00201",
+    "tenant": "stocky",
+    "customer_id": "STK-0003",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9669"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00202",
+    "tenant": "stocky",
+    "customer_id": "STK-0004",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1593"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00203",
+    "tenant": "stocky",
+    "customer_id": "STK-0004",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1593"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00204",
+    "tenant": "stocky",
+    "customer_id": "STK-0004",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1593"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00205",
+    "tenant": "stocky",
+    "customer_id": "STK-0005",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3655"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00206",
+    "tenant": "stocky",
+    "customer_id": "STK-0005",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3655"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00207",
+    "tenant": "stocky",
+    "customer_id": "STK-0005",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3655"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00208",
+    "tenant": "stocky",
+    "customer_id": "STK-0006",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1325"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00209",
+    "tenant": "stocky",
+    "customer_id": "STK-0006",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "1325"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00210",
+    "tenant": "stocky",
+    "customer_id": "STK-0006",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1325"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00211",
+    "tenant": "stocky",
+    "customer_id": "STK-0007",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6412"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00212",
+    "tenant": "stocky",
+    "customer_id": "STK-0007",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6412"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00213",
+    "tenant": "stocky",
+    "customer_id": "STK-0007",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6412"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00214",
+    "tenant": "stocky",
+    "customer_id": "STK-0008",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "5982"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00215",
+    "tenant": "stocky",
+    "customer_id": "STK-0008",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "5982"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00216",
+    "tenant": "stocky",
+    "customer_id": "STK-0008",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "5982"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00217",
+    "tenant": "stocky",
+    "customer_id": "STK-0009",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "9503"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00218",
+    "tenant": "stocky",
+    "customer_id": "STK-0009",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "9503"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00219",
+    "tenant": "stocky",
+    "customer_id": "STK-0009",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "9503"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00220",
+    "tenant": "stocky",
+    "customer_id": "STK-0010",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6634"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00221",
+    "tenant": "stocky",
+    "customer_id": "STK-0010",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "6634"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00222",
+    "tenant": "stocky",
+    "customer_id": "STK-0010",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "6634"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00223",
+    "tenant": "stocky",
+    "customer_id": "STK-0011",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7583"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00224",
+    "tenant": "stocky",
+    "customer_id": "STK-0011",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "7583"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00225",
+    "tenant": "stocky",
+    "customer_id": "STK-0011",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7583"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00226",
+    "tenant": "stocky",
+    "customer_id": "STK-0012",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7748"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00227",
+    "tenant": "stocky",
+    "customer_id": "STK-0012",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7748"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00228",
+    "tenant": "stocky",
+    "customer_id": "STK-0012",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7748"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00229",
+    "tenant": "stocky",
+    "customer_id": "STK-0013",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "3292"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00230",
+    "tenant": "stocky",
+    "customer_id": "STK-0013",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "3292"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00231",
+    "tenant": "stocky",
+    "customer_id": "STK-0013",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "scale",
+    "description": "Abonnement scale mensuel",
+    "amount_ht_cents": 14900,
+    "vat_cents": 2980,
+    "amount_ttc_cents": 17880,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3292"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00232",
+    "tenant": "stocky",
+    "customer_id": "STK-0014",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7704"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00233",
+    "tenant": "stocky",
+    "customer_id": "STK-0014",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7704"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00234",
+    "tenant": "stocky",
+    "customer_id": "STK-0014",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7704"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00235",
+    "tenant": "stocky",
+    "customer_id": "STK-0015",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4439"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00236",
+    "tenant": "stocky",
+    "customer_id": "STK-0015",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4439"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00237",
+    "tenant": "stocky",
+    "customer_id": "STK-0015",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "team",
+    "description": "Abonnement team mensuel",
+    "amount_ht_cents": 5900,
+    "vat_cents": 1180,
+    "amount_ttc_cents": 7080,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "4439"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00238",
+    "tenant": "stocky",
+    "customer_id": "STK-0016",
+    "issued_at": "2026-01-01",
+    "period_start": "2026-01-01",
+    "period_end": "2027-01-01",
+    "plan": "scale",
+    "description": "Abonnement scale annuel",
+    "amount_ht_cents": 143040,
+    "vat_cents": 28608,
+    "amount_ttc_cents": 171648,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3693"
+    },
+    "paid_at": "2026-01-01"
+  },
+  {
+    "id": "INV-2026-00239",
+    "tenant": "stocky",
+    "customer_id": "STK-0017",
+    "issued_at": "2026-06-01",
+    "period_start": "2026-06-01",
+    "period_end": "2027-06-01",
+    "plan": "solo",
+    "description": "Abonnement solo annuel",
+    "amount_ht_cents": 18240,
+    "vat_cents": 3648,
+    "amount_ttc_cents": 21888,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "1343"
+    },
+    "paid_at": "2026-06-01"
+  },
+  {
+    "id": "INV-2026-00240",
+    "tenant": "stocky",
+    "customer_id": "STK-0018",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "3063"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00241",
+    "tenant": "stocky",
+    "customer_id": "STK-0018",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "3063"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00242",
+    "tenant": "stocky",
+    "customer_id": "STK-0018",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "sepa",
+      "last4": "3063"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00243",
+    "tenant": "stocky",
+    "customer_id": "STK-0019",
+    "issued_at": "2026-09-01",
+    "period_start": "2026-09-01",
+    "period_end": "2026-09-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3031"
+    },
+    "paid_at": "2026-09-01"
+  },
+  {
+    "id": "INV-2026-00244",
+    "tenant": "stocky",
+    "customer_id": "STK-0019",
+    "issued_at": "2026-10-01",
+    "period_start": "2026-10-01",
+    "period_end": "2026-10-31",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3031"
+    },
+    "paid_at": "2026-10-01"
+  },
+  {
+    "id": "INV-2026-00245",
+    "tenant": "stocky",
+    "customer_id": "STK-0019",
+    "issued_at": "2026-11-01",
+    "period_start": "2026-11-01",
+    "period_end": "2026-11-30",
+    "plan": "solo",
+    "description": "Abonnement solo mensuel",
+    "amount_ht_cents": 1900,
+    "vat_cents": 380,
+    "amount_ttc_cents": 2280,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "3031"
+    },
+    "paid_at": "2026-11-01"
+  },
+  {
+    "id": "INV-2026-00246",
+    "tenant": "stocky",
+    "customer_id": "STK-0020",
+    "issued_at": "2026-07-01",
+    "period_start": "2026-07-01",
+    "period_end": "2027-07-01",
+    "plan": "team",
+    "description": "Abonnement team annuel",
+    "amount_ht_cents": 56640,
+    "vat_cents": 11328,
+    "amount_ttc_cents": 67968,
+    "status": "paid",
+    "payment_method": {
+      "type": "card",
+      "last4": "7951"
+    },
+    "paid_at": "2026-07-01"
+  }
+]

@@ -1,0 +1,190 @@
+// DeskMind : le socle et la recherche RAG (leçon 2). L'agent est dans deskmind-agent.c4,
+// le tool calling expliqué de façon abstraite dans tool-calling.c4. Les trois fichiers forment UN modèle.
+// Aperçu : npx likec4 start docs   ·   Vérification : npx likec4 validate docs
+
+specification {
+  element actor {
+    style {
+      shape person
+      color green
+    }
+  }
+  element system
+  element container
+  element component
+  element database {
+    style {
+      shape storage
+    }
+  }
+  element external {
+    style {
+      color muted
+    }
+  }
+
+  tag aVenir
+}
+
+model {
+
+  client = actor 'Agent du support' {
+    description 'Traite les tickets des clients de son entreprise (tenant) : pose des questions, demande l’aide de l’assistant IA'
+  }
+
+  deskmind = system 'DeskMind' {
+    description 'Copilote de support B2B multi-tenant'
+
+    front = container 'Front' {
+      technology 'React, Vite, TanStack Query'
+      description 'Onglet Tickets (résumé IA, Assistant IA avec ses appels d’outils) et onglet « Poser une question » (réponse en streaming, renvois [1] vers les sources)'
+    }
+
+    backend = container 'Backend' {
+      technology 'Express 5, TypeScript'
+
+      authenticate = component 'authenticate' {
+        technology 'middleware, jose (JWT)'
+        description 'Lit le tenant et le rôle dans le JWT : ils fixent le filtre de sécurité'
+      }
+      askController = component 'ask-controller' {
+        technology 'controller + policies/knowledge-access.ts'
+        description 'Valide la question (zod), calcule le filtre depuis le JWT (la requête peut restreindre, jamais élargir), ouvre le flux SSE, log kb.ask'
+      }
+      askService = component 'AskService' {
+        technology 'service + prompts/ask.ts'
+        description 'Orchestre le RAG : recherche, prompt, LLM en streaming, marqueur PAS_DE_REPONSE retenu, citations vérifiées, temps par étape'
+      }
+      retriever = component 'HybridRetriever' {
+        technology 'implements Retriever'
+        description 'Embedding de la question, puis recherche hybride (sens + mots, fusion RRF) en une requête SQL'
+      }
+      embeddingProvider = component 'OpenAiEmbeddingProvider' {
+        technology 'implements EmbeddingProvider'
+        description 'Texte → vecteur de 1 536 nombres, par lots, avec suivi du coût'
+      }
+      chunkRepository = component 'KnowledgeChunkRepository' {
+        technology 'pg (node-postgres)'
+        description 'Tout le SQL des chunks : upsert, suppression, recherche par vecteur, plein texte et hybride'
+      }
+      llmProvider = component 'LlmStreamProvider' {
+        technology 'Anthropic SDK, streaming'
+        description 'Envoie le prompt au LLM et renvoie la réponse mot par mot (leçon 1)'
+      }
+      indexer = component 'indexKnowledgeBase' {
+        technology 'npm run kb:index'
+        description 'Découpe les documents, ne recalcule que les chunks modifiés (empreinte sha256)'
+      }
+    }
+
+    kb = database 'Base de connaissances' {
+      technology 'fichiers Markdown (data/kb)'
+      description 'Documents des clients, avec en-tête tenant et audience'
+    }
+
+    db = database 'PostgreSQL + pgvector' {
+      technology 'PostgreSQL 17, pgvector 0.8'
+      description 'Table knowledge_chunks : texte, métadonnées, empreinte, vecteur (pgvector) et racines sans accents (tsvector, GIN)'
+    }
+  }
+
+  openaiEmbeddings = external 'OpenAI Embeddings' {
+    technology 'text-embedding-3-small'
+    description 'Transforme un texte en vecteur. Ne sait pas écrire de réponse.'
+  }
+
+  llm = external 'LLM' {
+    technology 'Claude Haiku'
+    description 'Écrit la réponse à partir des 5 chunks reçus. Ne voit ni la base ni les vecteurs.'
+  }
+
+  // Relations du parcours d'une question
+  client -> front 'pose une question'
+  front -> authenticate 'POST /ask + JWT' {
+    technology 'HTTPS'
+  }
+  authenticate -> askController 'identité prouvée (tenant, rôle)'
+  askController -> askService 'question + filtre (tenant, audiences)'
+  askService -> retriever 'search(question, filtre, 5)'
+  retriever -> embeddingProvider 'embedQueries'
+  embeddingProvider -> openaiEmbeddings 'texte → vecteur' {
+    technology 'HTTPS'
+  }
+  retriever -> chunkRepository 'searchHybrid'
+  chunkRepository -> db 'sens + mots, fusion RRF, LIMIT 5' {
+    technology 'SQL'
+  }
+  askService -> llmProvider 'prompt : règles + sources + question'
+  llmProvider -> llm 'génération en streaming' {
+    technology 'HTTPS'
+  }
+  askService -> askController 'événements : status, text_delta, done'
+  askController -> front 'flux SSE (le done fait foi)' {
+    technology 'SSE'
+  }
+
+  // Relations de l'indexation
+  indexer -> kb 'lit et découpe les documents'
+  indexer -> embeddingProvider 'embedPassages (chunks modifiés seulement)'
+  indexer -> chunkRepository 'fingerprints, upsert, deleteAllExcept'
+  chunkRepository -> db 'INSERT … ON CONFLICT' {
+    technology 'SQL'
+  }
+}
+
+views {
+
+  view index {
+    title 'Vue d’ensemble'
+    description 'DeskMind, ses utilisateurs, les services d’IA et les systèmes métier'
+    // Liste explicite : tool-calling.c4 fait partie du même modèle, mais n’a rien à faire ici.
+    include client, deskmind, openaiEmbeddings, llm, crm, billing
+  }
+
+  view backend of backend {
+    title 'Backend : les composants du RAG'
+    include client, front, authenticate, askController, askService, retriever, embeddingProvider, chunkRepository, llmProvider, indexer
+    include kb, db, openaiEmbeddings, llm
+    style element.tag = #aVenir {
+      border dashed
+    }
+  }
+
+  dynamic view question {
+    title 'Parcours d’une question (RAG classique)'
+    description 'Notre code cherche ; le LLM ne fait qu’écrire la réponse'
+
+    client -> front 'pose « J’ai été prélevé deux fois, délai ? »'
+    front -> authenticate 'POST /ask + JWT'
+    authenticate -> askController 'jeton valide : tenant = factura, rôle = agent'
+    askController -> askService 'question + filtre {factura, [public, internal]}'
+    askController -> front 'status : searching'
+    askService -> retriever 'search(question, filtre, 5)'
+    retriever -> embeddingProvider 'embedQueries([question])'
+    embeddingProvider -> openaiEmbeddings 'texte de la question'
+    embeddingProvider <- openaiEmbeddings '1 vecteur de 1 536 nombres'
+    retriever -> chunkRepository 'searchHybrid(question, vecteur, modèle, filtre)'
+    chunkRepository -> db 'filtre tenant/audience, puis 50 meilleurs en sens + 50 en mots, fusion RRF'
+    chunkRepository <- db '5 chunks (texte) + score RRF'
+    askService <- retriever '5 sources'
+    askService -> llmProvider 'prompt = règles + sources [id] + question (status : thinking)'
+    llmProvider -> llm 'prompt'
+    llmProvider <- llm 'réponse mot par mot'
+    askService -> askController 'text_delta… puis done (citations vérifiées)'
+    askController -> front 'SSE : status writing, text_delta…, done'
+    front -> client 'affiche la réponse et les liens'
+  }
+
+  dynamic view indexation {
+    title 'Indexation (npm run kb:index)'
+    description 'Idempotente : relancée sans changement, elle ne coûte rien'
+
+    indexer -> kb 'charge et découpe les documents'
+    indexer -> chunkRepository 'fingerprints() : empreintes déjà en base'
+    chunkRepository -> db 'SELECT id, content_hash, embedding_model'
+    indexer -> embeddingProvider 'embedPassages(chunks nouveaux ou modifiés)'
+    embeddingProvider -> openaiEmbeddings 'lots de 100 textes'
+    indexer -> chunkRepository 'upsert(lot) puis deleteAllExcept(ids)'
+    chunkRepository -> db 'INSERT … ON CONFLICT, DELETE des chunks disparus'
+  }
+}

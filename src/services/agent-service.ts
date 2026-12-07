@@ -1,0 +1,150 @@
+import type { ToolContext } from "../agent/tools/tool.js";
+import type { ToolRegistry } from "../agent/tools/tool-registry.js";
+import { LlmError } from "../llm/llm-error.js";
+import type { LlmEffort, LlmMessage, LlmProvider } from "../llm/llm-provider.js";
+import type { Logger } from "../observability/logger.js";
+import { agentSystem } from "../prompts/agent.js";
+
+export interface AgentLimits {
+  maxTurns: number; // nombre maximum d'appels au LLM pour UN ticket
+  maxTotalTokens: number; // budget tokens (entrée + sortie) pour UN ticket
+  maxTokensPerTurn: number; // max_tokens de chaque appel (réflexion comprise)
+}
+
+export const DEFAULT_AGENT_LIMITS: AgentLimits = { maxTurns: 6, maxTotalTokens: 40_000, maxTokensPerTurn: 2000 };
+
+// Pourquoi la boucle s'est arrêtée. Seul "answered" donne une réponse utilisable.
+export type AgentStopReason = "answered" | "max_turns" | "budget_exceeded" | "truncated" | "llm_stopped";
+
+// La trace d'un appel d'outil : pour l'écran (3.4), l'audit et l'éval (3.6).
+export interface AgentToolCall {
+  turn: number;
+  name: string;
+  input: unknown;
+  output: string;
+  isError: boolean;
+  durationMs: number;
+}
+
+export interface AgentRunResult {
+  stopReason: AgentStopReason;
+  answer: string | null; // null si la boucle n'a pas abouti : on ne montre JAMAIS une réponse coupée
+  toolCalls: AgentToolCall[];
+  turns: number;
+  usage: { inputTokens: number; outputTokens: number };
+}
+
+// Ce que l'agent raconte PENDANT qu'il travaille : l'écran montre chaque étape, pas un sablier muet.
+export type AgentEvent =
+  | { type: "status"; status: "thinking"; turn: number } // un appel au LLM part
+  | { type: "tool_call"; id: string; turn: number; name: string; input: unknown }
+  | { type: "tool_result"; id: string; turn: number; name: string; output: string; isError: boolean; durationMs: number }
+  | ({ type: "done" } & AgentRunResult); // fait foi, comme pour /ask
+
+export interface AgentRunInput {
+  message: string; // le message du client
+  ctx: ToolContext; // qui agit, sur quel ticket, pour quel client : fixé par le serveur
+}
+
+export interface AgentServiceOptions {
+  logger: Logger;
+  limits?: AgentLimits;
+  effort?: LlmEffort;
+  tenantName?: (tenantId: string) => string;
+  today?: () => string; // injectable pour les tests (et pour rejouer un scénario daté)
+}
+
+// La boucle d'agent : appeler le LLM, exécuter les outils qu'il demande, recommencer, jusqu'à une réponse
+// ou une limite. Aucun framework : ~80 lignes qu'on peut lire, tester et déboguer.
+export class AgentService {
+  private readonly limits: AgentLimits;
+
+  constructor(
+    private readonly llm: LlmProvider,
+    private readonly tools: ToolRegistry,
+    private readonly options: AgentServiceOptions,
+  ) {
+    this.limits = options.limits ?? DEFAULT_AGENT_LIMITS;
+  }
+
+  // Version « résultat complet » (script, éval) : on consomme le flux et on garde le done.
+  async run(input: AgentRunInput): Promise<AgentRunResult> {
+    for await (const event of this.stream(input)) {
+      if (event.type === "done") {
+        const { stopReason, answer, toolCalls, turns, usage } = event;
+        return { stopReason, answer, toolCalls, turns, usage };
+      }
+    }
+    throw new Error("Flux d'agent terminé sans événement done");
+  }
+
+  // La boucle d'agent, racontée événement par événement (route SSE).
+  async *stream({ message, ctx }: AgentRunInput, signal?: AbortSignal): AsyncGenerator<AgentEvent> {
+    const today = this.options.today?.() ?? new Date().toISOString().slice(0, 10);
+    const system = agentSystem(today, this.options.tenantName?.(ctx.tenantId) ?? ctx.tenantId);
+    const messages: LlmMessage[] = [{ role: "user", content: message }];
+    const toolCalls: AgentToolCall[] = [];
+    const usage = { inputTokens: 0, outputTokens: 0 };
+    let turns = 0;
+
+    const finish = (stopReason: AgentStopReason, answer: string | null): AgentEvent => {
+      // Le résumé du run : ni le message ni la réponse (données client), seulement de quoi surveiller.
+      this.options.logger.info(
+        { event: "agent.run", tenantId: ctx.tenantId, ticketId: ctx.ticketId, stopReason, turns, toolCalls: toolCalls.length, ...usage },
+        "Agent terminé",
+      );
+      return { type: "done", stopReason, answer, toolCalls, turns, usage };
+    };
+
+    while (turns < this.limits.maxTurns) {
+      // L'utilisateur a fermé la page : on n'ouvre pas un nouvel appel que personne ne lira.
+      if (signal?.aborted) throw new LlmError("aborted", "Agent annulé");
+      // Le budget est vérifié AVANT chaque appel : on ne lance pas un appel qu'on ne peut plus se payer.
+      if (usage.inputTokens + usage.outputTokens >= this.limits.maxTotalTokens) {
+        yield finish("budget_exceeded", null);
+        return;
+      }
+
+      turns++;
+      yield { type: "status", status: "thinking", turn: turns };
+      const response = await this.llm.complete({
+        operation: "agent.turn",
+        system,
+        messages,
+        tools: this.tools.definitions(),
+        maxTokens: this.limits.maxTokensPerTurn,
+        ...(this.options.effort ? { effort: this.options.effort } : {}),
+      });
+      usage.inputTokens += response.usage.inputTokens;
+      usage.outputTokens += response.usage.outputTokens;
+      messages.push({ role: "assistant", content: response.content }); // réflexion comprise, telle quelle
+
+      if (response.stopReason !== "tool_use") {
+        const reason: AgentStopReason =
+          response.stopReason === "end_turn" ? "answered" : response.stopReason === "max_tokens" ? "truncated" : "llm_stopped";
+        yield finish(reason, reason === "answered" ? response.text : null);
+        return;
+      }
+
+      // On annonce TOUS les appels du tour, puis on les exécute EN PARALLÈLE.
+      for (const call of response.toolCalls) yield { type: "tool_call", id: call.id, turn: turns, name: call.name, input: call.input };
+      const executed = await Promise.all(
+        response.toolCalls.map(async (call) => {
+          const started = performance.now();
+          const outcome = await this.tools.run(call, ctx);
+          return { call, outcome, durationMs: Math.round(performance.now() - started) };
+        }),
+      );
+      for (const { call, outcome, durationMs } of executed) {
+        toolCalls.push({ turn: turns, name: call.name, input: call.input, output: outcome.content, isError: outcome.isError, durationMs });
+        yield { type: "tool_result", id: call.id, turn: turns, name: call.name, output: outcome.content, isError: outcome.isError, durationMs };
+      }
+      // Chaque résultat est relié à sa demande par son id, dans l'ordre des demandes.
+      messages.push({
+        role: "user",
+        content: executed.map(({ call, outcome }) => ({ type: "tool_result" as const, toolUseId: call.id, content: outcome.content, isError: outcome.isError })),
+      });
+    }
+    yield finish("max_turns", null);
+  }
+}

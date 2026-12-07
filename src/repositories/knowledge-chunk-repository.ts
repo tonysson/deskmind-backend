@@ -1,0 +1,203 @@
+import type pg from "pg";
+import { toSql } from "pgvector/pg";
+import type { Audience, KnowledgeChunk } from "../types/knowledge.js";
+
+// Ce qu'on stocke pour un chunk : le chunk, son empreinte, et le vecteur avec le modèle qui l'a produit.
+export interface StoredChunk {
+  chunk: KnowledgeChunk;
+  contentHash: string;
+  embeddingModel: string;
+  embedding: number[];
+}
+
+// Ce qui est déjà en base, pour savoir quoi recalculer.
+export interface IndexedFingerprint {
+  contentHash: string;
+  embeddingModel: string;
+}
+
+export interface ScoredChunk {
+  chunk: KnowledgeChunk;
+  score: number;
+}
+
+// Le contrat : l'indexeur et la recherche en dépendent, pas de PostgreSQL directement.
+export interface KnowledgeChunkRepository {
+  fingerprints(): Promise<Map<string, IndexedFingerprint>>;
+  upsert(rows: StoredChunk[]): Promise<void>;
+  deleteAllExcept(ids: string[]): Promise<number>;
+  searchByVector(
+    vector: number[],
+    embeddingModel: string,
+    tenantId: string,
+    audiences: Audience[],
+    k: number,
+  ): Promise<ScoredChunk[]>;
+  searchByText(query: string, tenantId: string, audiences: Audience[], k: number): Promise<ScoredChunk[]>;
+  searchHybrid(params: HybridSearchParams): Promise<ScoredChunk[]>;
+}
+
+export interface HybridSearchParams {
+  query: string; // la question en texte, pour la recherche par mots
+  vector: number[]; // la même question en vecteur, pour la recherche par le sens
+  embeddingModel: string;
+  tenantId: string;
+  audiences: Audience[];
+  k: number; // nombre de résultats finaux
+  candidates?: number; // combien de candidats chaque recherche propose avant la fusion (défaut 50)
+  rrfK?: number; // la constante de RRF (défaut 60, la valeur de l'article d'origine)
+}
+
+interface ChunkRow {
+  id: string;
+  document_id: string;
+  tenant_id: string;
+  audience: Audience;
+  title: string;
+  section: string;
+  text: string;
+  score: number;
+}
+
+function toScoredChunk(r: ChunkRow): ScoredChunk {
+  return {
+    chunk: {
+      id: r.id, documentId: r.document_id, tenantId: r.tenant_id, audience: r.audience,
+      title: r.title, section: r.section, text: r.text,
+    },
+    score: Number(r.score),
+  };
+}
+
+const COLUMNS = [
+  "id", "document_id", "tenant_id", "audience", "title", "section", "text",
+  "content_hash", "embedding_model", "embedding",
+];
+
+// Un `pg.Pool` en production. Tout objet qui sait faire `query` convient (un client unique, en test).
+type Queryable = Pick<pg.Pool, "query">;
+
+export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
+  constructor(private readonly db: Queryable) {}
+
+  async fingerprints(): Promise<Map<string, IndexedFingerprint>> {
+    const { rows } = await this.db.query<{ id: string; content_hash: string; embedding_model: string }>(
+      "SELECT id, content_hash, embedding_model FROM knowledge_chunks",
+    );
+    return new Map(rows.map((r) => [r.id, { contentHash: r.content_hash, embeddingModel: r.embedding_model }]));
+  }
+
+  // UNE requête par lot : soit tout le lot est écrit, soit rien (une requête SQL est atomique).
+  // ON CONFLICT : insère le chunk s'il est nouveau, le met à jour s'il existe déjà (« upsert »).
+  async upsert(rows: StoredChunk[]): Promise<void> {
+    if (rows.length === 0) return;
+    const params: unknown[] = [];
+    const tuples = rows.map(({ chunk, contentHash, embeddingModel, embedding }) => {
+      const values = [
+        chunk.id, chunk.documentId, chunk.tenantId, chunk.audience, chunk.title, chunk.section, chunk.text,
+        contentHash, embeddingModel, toSql(embedding),
+      ];
+      // Chaque valeur devient un paramètre numéroté ($1, $2, …) : jamais de concaténation de texte.
+      const placeholders = values.map((value) => "$" + params.push(value));
+      return `(${placeholders.join(", ")})`;
+    });
+    const updates = COLUMNS.filter((c) => c !== "id").map((c) => `${c} = EXCLUDED.${c}`);
+    await this.db.query(
+      `INSERT INTO knowledge_chunks (${COLUMNS.join(", ")})
+       VALUES ${tuples.join(", ")}
+       ON CONFLICT (id) DO UPDATE SET ${updates.join(", ")}, indexed_at = now()`,
+      params,
+    );
+  }
+
+  // Les chunks qui ont disparu des documents (section supprimée, document retiré) sortent de l'index.
+  async deleteAllExcept(ids: string[]): Promise<number> {
+    const { rowCount } = await this.db.query("DELETE FROM knowledge_chunks WHERE NOT (id = ANY($1::text[]))", [ids]);
+    return rowCount ?? 0;
+  }
+
+  async searchByVector(
+    vector: number[],
+    embeddingModel: string,
+    tenantId: string,
+    audiences: Audience[],
+    k: number,
+  ): Promise<ScoredChunk[]> {
+    const { rows } = await this.db.query<ChunkRow>(
+      `SELECT id, document_id, tenant_id, audience, title, section, text,
+              1 - (embedding <=> $1::vector) AS score   -- distance cosinus → similarité
+         FROM knowledge_chunks
+        WHERE tenant_id = $2                            -- la sécurité d'abord, dans la même requête
+          AND audience = ANY($3::text[])
+          AND embedding_model = $4                      -- ne comparer que des vecteurs du même modèle
+        ORDER BY embedding <=> $1::vector               -- du plus proche au plus loin
+        LIMIT $5`,
+      [toSql(vector), tenantId, audiences, embeddingModel, k],
+    );
+    return rows.map(toScoredChunk);
+  }
+
+  // Recherche par MOTS, faite par PostgreSQL : racines françaises sans accents (config french_unaccent).
+  // On relie les mots de la question par OU : un passage contient rarement TOUS les mots d'une question.
+  async searchByText(query: string, tenantId: string, audiences: Audience[], k: number): Promise<ScoredChunk[]> {
+    const { rows } = await this.db.query<ChunkRow>(
+      // 1. plainto_tsquery : la question → racines sans accents reliées par ET ('prelev' & 'rembours').
+      // 2. replace : ET → OU.  3. to_tsquery('simple') relit le texte SANS re-raciniser
+      //    (avec 'french_unaccent', 'rembours' deviendrait 'rembour' et ne correspondrait plus à rien).
+      `WITH q AS (
+         SELECT to_tsquery('simple', replace(plainto_tsquery('french_unaccent', $1)::text, ' & ', ' | ')) AS query
+       )
+       SELECT id, document_id, tenant_id, audience, title, section, text,
+              ts_rank(search_vector, q.query) AS score   -- fréquence des racines, pondérée A (titre) / B (texte)
+         FROM knowledge_chunks, q
+        WHERE tenant_id = $2                     -- la sécurité d'abord, comme pour les vecteurs
+          AND audience = ANY($3::text[])
+          AND search_vector @@ q.query           -- au moins une racine de la question
+        ORDER BY score DESC, id                  -- id : un ordre stable en cas d'égalité
+        LIMIT $4`,
+      [query, tenantId, audiences, k],
+    );
+    return rows.map(toScoredChunk);
+  }
+
+  // Recherche HYBRIDE en UNE requête : les deux classements (sens + mots) sont fusionnés par RRF.
+  // RRF (Reciprocal Rank Fusion) : score = 1/(rrfK + rang_vecteur) + 1/(rrfK + rang_mots).
+  // On fusionne des RANGS, pas des scores : un cosinus (0.37) et un ts_rank (0.16) ne sont pas comparables.
+  async searchHybrid({
+    query, vector, embeddingModel, tenantId, audiences, k, candidates = 50, rrfK = 60,
+  }: HybridSearchParams): Promise<ScoredChunk[]> {
+    const { rows } = await this.db.query<ChunkRow>(
+      `WITH allowed AS (                              -- la sécurité d'abord, UNE fois pour les deux recherches
+         SELECT * FROM knowledge_chunks WHERE tenant_id = $3 AND audience = ANY($4::text[])
+       ),
+       q AS (
+         SELECT to_tsquery('simple', replace(plainto_tsquery('french_unaccent', $2)::text, ' & ', ' | ')) AS query
+       ),
+       by_vector AS (                                 -- classement n°1 : par le sens
+         SELECT id, row_number() OVER (ORDER BY embedding <=> $1::vector, id) AS rank
+           FROM allowed
+          WHERE embedding_model = $5
+          ORDER BY embedding <=> $1::vector, id
+          LIMIT $6
+       ),
+       by_text AS (                                   -- classement n°2 : par les mots
+         SELECT id, row_number() OVER (ORDER BY ts_rank(search_vector, q.query) DESC, id) AS rank
+           FROM allowed, q
+          WHERE search_vector @@ q.query
+          ORDER BY ts_rank(search_vector, q.query) DESC, id
+          LIMIT $6
+       ),
+       fused AS (                                     -- FULL JOIN : un chunk trouvé par une seule recherche compte aussi
+         SELECT id,
+                coalesce(1.0 / ($7 + v.rank), 0) + coalesce(1.0 / ($7 + t.rank), 0) AS score
+           FROM by_vector v FULL OUTER JOIN by_text t USING (id)
+       )
+       SELECT c.id, c.document_id, c.tenant_id, c.audience, c.title, c.section, c.text, f.score
+         FROM fused f JOIN allowed c USING (id)
+        ORDER BY f.score DESC, c.id
+        LIMIT $8`,
+      [toSql(vector), query, tenantId, audiences, embeddingModel, candidates, rrfK, k],
+    );
+    return rows.map(toScoredChunk);
+  }
+}

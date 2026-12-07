@@ -1,0 +1,96 @@
+import { pino } from "pino";
+import { describe, expect, it } from "vitest";
+import { z } from "zod";
+import { defineTool, type ToolContext } from "../../src/agent/tools/tool.js";
+import { ToolRegistry } from "../../src/agent/tools/tool-registry.js";
+import { FakeLlmProvider, type FakeTurn } from "../../src/llm/fake-llm-provider.js";
+import { AgentService, type AgentLimits } from "../../src/services/agent-service.js";
+
+const ctx: ToolContext = { tenantId: "factura", userId: "u1", role: "agent", ticketId: "t1", customerId: "CUS-0042" };
+const silent = pino({ level: "silent" });
+
+// Un outil qui renvoie le client du contexte : on vérifie que le contexte arrive bien jusqu'à lui.
+const whoAmI = defineTool({
+  name: "whoAmI",
+  description: "Le client du ticket",
+  args: z.object({}),
+  execute: async (_args, c) => ({ customerId: c.customerId }),
+});
+
+function setup(turns: FakeTurn[], limits?: AgentLimits) {
+  const llm = new FakeLlmProvider(turns);
+  const registry = new ToolRegistry([whoAmI], { logger: silent });
+  const agent = new AgentService(llm, registry, { logger: silent, today: () => "2026-11-28", ...(limits ? { limits } : {}) });
+  return { llm, agent };
+}
+
+const callWhoAmI = (id: string) => ({ id, name: "whoAmI", input: {} });
+
+describe("AgentService", () => {
+  it("appelle l'outil demandé, renvoie le résultat relié par son id, puis répond", async () => {
+    const { llm, agent } = setup([{ toolCalls: [callWhoAmI("t-1")] }, "Votre compte est CUS-0042."]);
+
+    const result = await agent.run({ message: "Qui suis-je ?", ctx });
+
+    expect(result).toMatchObject({ stopReason: "answered", answer: "Votre compte est CUS-0042.", turns: 2 });
+    expect(result.toolCalls).toEqual([
+      { turn: 1, name: "whoAmI", input: {}, output: '{"customerId":"CUS-0042"}', isError: false, durationMs: expect.any(Number) },
+    ]);
+    // Au 2e appel, l'historique contient : question, demande d'outil, résultat (même id).
+    expect(llm.calls[1]?.messages.at(-1)).toEqual({
+      role: "user",
+      content: [{ type: "tool_result", toolUseId: "t-1", content: '{"customerId":"CUS-0042"}', isError: false }],
+    });
+    expect(llm.calls[0]?.system).toContain("Nous sommes le 2026-11-28");
+  });
+
+  it("exécute plusieurs outils d'un même tour et renvoie tous les résultats dans UN message", async () => {
+    const { llm, agent } = setup([{ toolCalls: [callWhoAmI("a"), { id: "b", name: "inconnu", input: {} }] }, "ok"]);
+
+    const result = await agent.run({ message: "?", ctx });
+
+    const last = llm.calls[1]?.messages.at(-1);
+    expect(Array.isArray(last?.content) && last.content.map((b) => (b.type === "tool_result" ? b.toolUseId : ""))).toEqual(["a", "b"]);
+    expect(result.toolCalls.map((c) => [c.name, c.isError])).toEqual([
+      ["whoAmI", false],
+      ["inconnu", true], // outil inconnu : erreur renvoyée au modèle, la boucle continue
+    ]);
+  });
+
+  it("s'arrête à la limite de tours, sans réponse", async () => {
+    const forever = Array.from({ length: 10 }, (_, i) => ({ toolCalls: [callWhoAmI(`t${i}`)] }));
+    const { llm, agent } = setup(forever, { maxTurns: 3, maxTotalTokens: 1_000_000, maxTokensPerTurn: 100 });
+
+    const result = await agent.run({ message: "?", ctx });
+
+    expect(result).toMatchObject({ stopReason: "max_turns", answer: null, turns: 3 });
+    expect(llm.calls).toHaveLength(3);
+  });
+
+  it("s'arrête quand le budget de tokens est épuisé", async () => {
+    const forever = Array.from({ length: 10 }, (_, i) => ({ toolCalls: [callWhoAmI(`t${i}`)] }));
+    const { llm, agent } = setup(forever, { maxTurns: 10, maxTotalTokens: 1, maxTokensPerTurn: 100 });
+
+    const result = await agent.run({ message: "Une question assez longue pour dépasser le budget", ctx });
+
+    expect(result).toMatchObject({ stopReason: "budget_exceeded", answer: null, turns: 1 });
+    expect(llm.calls).toHaveLength(1);
+  });
+
+  it("ne renvoie jamais une réponse coupée par max_tokens", async () => {
+    const { agent } = setup([{ text: "Vous avez raison : deux factures de 80", stopReason: "max_tokens" }]);
+
+    const result = await agent.run({ message: "?", ctx });
+
+    expect(result).toMatchObject({ stopReason: "truncated", answer: null });
+  });
+
+  it("envoie le menu d'outils et le plafond par tour à chaque appel", async () => {
+    const { llm, agent } = setup(["ok"]);
+
+    await agent.run({ message: "?", ctx });
+
+    expect(llm.calls[0]?.tools?.map((t) => t.name)).toEqual(["whoAmI"]);
+    expect(llm.calls[0]?.maxTokens).toBe(2000);
+  });
+});

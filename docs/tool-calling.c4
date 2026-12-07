@@ -1,0 +1,140 @@
+// Le tool calling expliqué de façon abstraite (support de REX, leçon 3).
+// Aperçu : npx likec4 start   ·   Vérification : npx likec4 validate
+// Peut vivre dans le même dossier que deskmind-rag.c4 : les noms ne se chevauchent pas.
+// Les vues dynamiques numérotent les étapes toutes seules ; bouton « Sequence » = diagramme de séquence.
+
+specification {
+  element tcPerson {
+    style {
+      shape person
+      color green
+    }
+  }
+  element tcApp {
+    style {
+      color primary
+    }
+  }
+  element tcPart
+  element tcModel {
+    style {
+      shape browser
+      color amber
+    }
+  }
+  element tcSystem {
+    style {
+      shape storage
+      color muted
+    }
+  }
+
+  tag sensible
+  tag nonFiable
+}
+
+model {
+
+  tcUser = tcPerson 'Utilisateur' {
+    description 'Pose une demande en langage naturel'
+  }
+
+  tcApprover = tcPerson 'Validateur humain' {
+    description 'Approuve ou refuse les actions sensibles (remboursement, message sortant)'
+  }
+
+  tcApplication = tcApp 'Notre application' {
+    description 'Exécute TOUT. Détient les accès, les données et les règles.'
+
+    tcLoop = tcPart 'Boucle d’orchestration' {
+      technology 'notre code'
+      description 'Envoie l’historique et le menu des outils au LLM, exécute ce qu’il demande, recommence. Limite de tours : jamais de boucle infinie.'
+    }
+    tcCatalog = tcPart 'Catalogue d’outils' {
+      technology 'nom + description + schéma'
+      description 'Ce que le LLM VOIT d’un outil : un nom, une description (quand l’utiliser), la forme des arguments. Jamais le code.'
+    }
+    tcGuard = tcPart 'Garde-fous' {
+      technology 'code déterministe'
+      description 'Valide les arguments (schéma), vérifie l’autorisation avec l’identité de l’UTILISATEUR (pas du modèle), applique les règles d’approbation, limite le temps.'
+    }
+    tcTools = tcPart 'Outils' {
+      technology 'fonctions métier'
+      description 'Lire un compte, lister des factures, chercher dans la doc, calculer un remboursement… Du code ordinaire.'
+    }
+  }
+
+  tcLlm = tcModel 'LLM' {
+    #nonFiable
+    description 'Lit, raisonne, CHOISIT un outil et PROPOSE des arguments. N’exécute rien, n’a accès à rien.'
+  }
+
+  tcBusiness = tcSystem 'Systèmes métier' {
+    description 'CRM, facturation, base documentaire, paiements'
+  }
+
+  // Relations (vue d'ensemble)
+  tcUser -> tcLoop 'demande'
+  tcLoop -> tcCatalog 'lit le menu des outils'
+  tcLoop -> tcLlm 'historique + menu des outils' {
+    technology 'API'
+  }
+  tcLlm -> tcLoop 'texte final OU demande d’outil (nom + arguments)' {
+    #nonFiable
+  }
+  tcLoop -> tcGuard 'demande d’outil à contrôler'
+  tcGuard -> tcTools 'appel autorisé, arguments validés'
+  tcGuard -> tcApprover 'action sensible : demande d’approbation' {
+    #sensible
+  }
+  tcTools -> tcBusiness 'lit / écrit avec NOS accès'
+  tcLoop -> tcUser 'réponse'
+}
+
+views {
+
+  view tcIndex {
+    title 'Tool calling : qui fait quoi'
+    description 'Le LLM décide QUOI demander ; notre code décide SI et COMMENT c’est exécuté.'
+    include tcUser, tcApprover, tcLlm, tcBusiness
+    include tcApplication.*
+    style tcLlm {
+      border dashed
+    }
+    style element.tag = #nonFiable {
+      border dashed
+    }
+  }
+
+  dynamic view tcCycle {
+    title 'Le cycle d’un appel d’outil'
+    description 'Deux appels au LLM pour une question qui nécessite un outil. L’API est sans mémoire : l’historique est renvoyé à chaque tour.'
+
+    tcUser -> tcLoop '« Quel est le plan du client X ? »'
+    tcLoop -> tcLlm 'historique + menu des outils (noms, descriptions, schémas)'
+    tcLlm -> tcLoop 'stop = tool_use : « appelle lireCompte({client: X}) » (simple proposition)'
+    tcLoop -> tcGuard 'contrôler la demande'
+    tcGuard -> tcTools 'arguments valides ? autorisé pour CET utilisateur ? → exécuter'
+    tcTools -> tcBusiness 'lecture avec nos accès'
+    tcTools <- tcBusiness 'données'
+    tcLoop <- tcTools 'résultat (compact, sans données inutiles) ou erreur lisible'
+    tcLoop -> tcLlm 'historique + tool_result (relié à la demande par son id)'
+    tcLlm -> tcLoop 'stop = end_turn : réponse rédigée à partir du résultat'
+    tcLoop -> tcUser 'réponse'
+  }
+
+  dynamic view tcSensitive {
+    title 'Action sensible : le LLM propose, un humain dispose'
+    description 'Même manipulé (injection), le modèle ne peut que PROPOSER. Les règles d’approbation sont en code, revérifiées au moment d’approuver.'
+
+    tcUser -> tcLoop '« J’ai été prélevé deux fois, remboursez-moi »'
+    tcLoop -> tcLlm 'historique + menu des outils'
+    tcLlm -> tcLoop 'demande lireFactures, puis proposerRemboursement(facture, montant)'
+    tcLoop -> tcGuard 'contrôler la proposition'
+    tcGuard -> tcApprover 'montant > seuil : approbation requise (règle en code, pas dans le prompt)'
+    tcGuard <- tcApprover 'approuve (son rôle est vérifié côté serveur)'
+    tcGuard -> tcTools 'exécuter le remboursement'
+    tcTools -> tcBusiness 'remboursement sur le moyen de paiement d’origine'
+    tcLoop -> tcUser 'réponse : remboursement validé'
+  }
+}
