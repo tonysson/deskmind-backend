@@ -16,6 +16,7 @@
     "docs:arch": "likec4 start doc/deskmind.md",
     "token": "tsx --env-file-if-exists=.env scripts/dev-token.ts",
     "agent": "tsx --env-file-if-exists=.env scripts/agent.ts",
+    "eval:agent": "tsx --env-file-if-exists=.env scripts/eval-agent.ts",
     "eval:answers": "tsx --env-file-if-exists=.env scripts/eval-answers.ts",
     "eval:retrieval": "tsx --env-file-if-exists=.env scripts/eval-retrieval.ts",
     "kb:search": "tsx --env-file-if-exists=.env scripts/kb-search.ts",

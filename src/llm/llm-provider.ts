@@ -36,6 +36,7 @@ export interface LlmRequest {
   tools?: LlmToolDefinition[];
   maxTokens: number; // plafond de TOUTE la sortie : réflexion + texte + demandes d'outils
   effort?: LlmEffort; // combien le modèle réfléchit. Absent = le défaut du modèle (medium pour Haiku 5.5)
+  outputSchema?: Record<string, unknown>;
 }
 
 export type LlmEffort = "low" | "medium" | "high";

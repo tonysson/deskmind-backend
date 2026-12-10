@@ -12,7 +12,7 @@ import { TicketSummaryService } from "../src/services/ticket-summary-service.js"
 import { TicketSummaryStreamService } from "../src/services/ticket-summary-stream-service.js";
 import type { NewApprovalRequest } from "../src/types/approval.js";
 import { unusedAgentService } from "./helpers/agent.js";
-import { InMemoryApprovalRequestRepository } from "./helpers/approvals.js";
+import { InMemoryApprovalRequestRepository } from "../src/repositories/approval-request-repository.js";
 import { unusedAskService } from "./helpers/ask.js";
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";

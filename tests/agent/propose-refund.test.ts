@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { proposeRefundTool } from "../../src/agent/tools/propose-refund.js";
+import { proposeRefundTool,approvalRule } from "../../src/agent/tools/propose-refund.js";
 import type { ToolContext } from "../../src/agent/tools/tool.js";
 import { JsonFileBillingClient } from "../../src/clients/billing-client.js";
 import { JsonFileCrmClient } from "../../src/clients/crm-client.js";
-import { InMemoryApprovalRequestRepository } from "../helpers/approvals.js";
+import { InMemoryApprovalRequestRepository } from "../../src/repositories/approval-request-repository.js";
 
 
 async function setup() {
@@ -28,6 +28,8 @@ describe("proposeRefund", () => {
     const out = await tool.execute({ invoiceId: "INV-2026-00097", reason: "double_charge" }, ctx("CUS-0042", "f1"), signal);
 
     expect(out).toMatchObject({ created: true, status: "pending", amountTtc: "106,80 €", approver: "un team lead" });
+        // le POURQUOI part avec le résultat : le seuil franchi, chiffré
+    expect(out).toMatchObject({ approvalRule: expect.stringMatching(/^106,80 € TTC est entre 100,00 € et 500,00 € : validation par un team lead/) });
     expect(approvals.saved[0]).toMatchObject({
       tenantId: "factura",
       ticketId: "f1",
@@ -82,5 +84,13 @@ describe("proposeRefund", () => {
 
     expect(again).toMatchObject({ created: false, status: "approved", instruction: expect.stringMatching(/déjà été approuvé/) });
     expect(approvals.saved).toHaveLength(1);
+  });
+});
+
+
+describe("approvalRule", () => {
+  it("dit le seuil franchi pour chaque niveau", () => {
+    expect(approvalRule(2880, "agent")).toMatch(/^28,80 € TTC ≤ 100,00 € : l'agent support peut valider seul/);
+    expect(approvalRule(60000, "head_of_support")).toMatch(/^600,00 € TTC > 500,00 € : validation par le head of support/);
   });
 });

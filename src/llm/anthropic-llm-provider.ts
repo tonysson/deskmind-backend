@@ -89,6 +89,15 @@ function toResponse(message: Anthropic.Message): LlmResponse {
   };
 }
 
+// effort et format partagent le même objet output_config de l'API : on ne l'envoie que s'il a du contenu.
+function outputConfig(request: LlmRequest) {
+  const config = {
+    ...(request.effort ? { effort: request.effort } : {}),
+    ...(request.outputSchema ? { format: { type: "json_schema" as const, schema: request.outputSchema } } : {}),
+  };
+  return Object.keys(config).length ? { output_config: config } : {};
+}
+
 export class AnthropicLlmProvider implements LlmProvider, LlmStreamProvider {
   readonly name = "anthropic";
   private readonly client: Anthropic;
@@ -106,7 +115,7 @@ export class AnthropicLlmProvider implements LlmProvider, LlmStreamProvider {
       ...(request.system ? { system: request.system } : {}),
       messages: request.messages.map(toApiMessage),
       ...(request.tools?.length ? { tools: request.tools.map(toApiTool) } : {}),
-      ...(request.effort ? { output_config: { effort: request.effort } } : {}),
+      ...outputConfig(request),
     };
   }
 

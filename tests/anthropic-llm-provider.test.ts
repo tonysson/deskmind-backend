@@ -93,4 +93,24 @@ describe("AnthropicLlmProvider (sans réseau)", () => {
       ],
     });
   });
+    it("envoie effort ET schéma de sortie dans le même output_config", async () => {
+    const { client, sent } = stubClient({
+      model: "m",
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: '{"ok":true}' }],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    });
+    const schema = { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false };
+
+    await new AnthropicLlmProvider(client, "m").complete({
+      messages: [{ role: "user", content: "?" }],
+      maxTokens: 10,
+      effort: "low",
+      outputSchema: schema,
+    });
+    await new AnthropicLlmProvider(client, "m").complete({ messages: [{ role: "user", content: "?" }], maxTokens: 10 });
+
+    expect(sent[0]).toMatchObject({ output_config: { effort: "low", format: { type: "json_schema", schema } } });
+    expect(sent[1]).not.toHaveProperty("output_config"); // rien demandé : on n'envoie rien
+  });
 });
