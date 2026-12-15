@@ -5,7 +5,7 @@ import type { KnowledgeDocument } from "../../src/types/knowledge.js";
 function doc(content: string): KnowledgeDocument {
   return {
     id: "t/doc", tenantId: "t", title: "Doc", product: "core", version: "v4",
-    audience: "internal", lang: "fr", updatedAt: "2026-09-15", content,
+    audience: "internal", source: "official", trust: "trusted", lang: "fr", updatedAt: "2026-09-15", content,
   };
 }
 

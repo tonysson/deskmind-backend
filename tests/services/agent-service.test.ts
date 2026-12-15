@@ -93,4 +93,22 @@ describe("AgentService", () => {
     expect(llm.calls[0]?.tools?.map((t) => t.name)).toEqual(["whoAmI"]);
     expect(llm.calls[0]?.maxTokens).toBe(2000);
   });
+    it("masque les données sensibles du message avant le 1er appel au LLM (3.7e)", async () => {
+    const { llm, agent } = setup(["ok"]);
+
+    await agent.run({ message: "Remboursez sur ma carte 4970 9999 8888 7777, mot de passe Soleil2026!", ctx });
+
+    const sent = JSON.stringify(llm.calls);
+    expect(sent).not.toMatch(/4970 9999|Soleil2026/);
+    expect(sent).toContain("[carte •••• 7777]");
+  });
+    it("borne la taille du 1er appel, même pour un ticket de 200 000 caractères (3.7g)", async () => {
+    const { llm, agent } = setup(["ok"]);
+
+    await agent.run({ message: "bla ".repeat(50_000), ctx });
+
+    const first = llm.calls[0]?.messages[0]?.content;
+    expect(typeof first === "string" && first.length).toBeLessThan(8_500);
+    expect(first).toContain("[… texte tronqué");
+  });
 });

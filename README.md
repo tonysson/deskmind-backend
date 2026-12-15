@@ -92,12 +92,13 @@ curl.exe -N -X POST -H "Authorization: Bearer $token" http://localhost:3000/tick
 
 ## Architecture
 
-Le modèle d'architecture est écrit en **[LikeC4](https://likec4.dev)** (architecture as code) dans [`docs/`](docs/). Les trois fichiers forment **un seul modèle** :
+Le modèle d'architecture est écrit en **[LikeC4](https://likec4.dev)** (architecture as code) dans [`docs/`](docs/). Les quatre fichiers forment **un seul modèle** :
 
 | Fichier | Contenu | Vues |
 |---|---|---|
 | [`docs/deskmind-rag.c4`](docs/deskmind-rag.c4) | Contexte global + composants du RAG | `index` (vue d'ensemble), `backend`, `question` (parcours d'une question), `indexation` |
 | [`docs/deskmind-agent.c4`](docs/deskmind-agent.c4) | Composants de l'assistant (agent + outils) et de la validation humaine | `agent`, `assist` (parcours du ticket f1 « prélevé deux fois »), `validation` (de la demande à l'approbation) |
+| [`docs/deskmind-securite.c4`](docs/deskmind-securite.c4) | Frontières de confiance, attaquant, sources tierces, parcours des attaques | `securite`, `attaqueTicket` (RT-04), `attaqueDocument` (RT-05) |
 | [`docs/tool-calling.c4`](docs/tool-calling.c4) | Le principe du tool calling, indépendamment du code | `tcIndex`, `tcCycle`, `tcSensitive` (action sensible, validation humaine) |
 
 Pour les ouvrir dans le navigateur (diagrammes interactifs) :
@@ -148,7 +149,25 @@ Ces frontières sont **vérifiées par ESLint** (`no-restricted-imports`) :
 
 ---
 
-## Principes de sécurité
+## Sécurité
+
+Le modèle de menaces complet (flux, frontières de confiance, STRIDE, 25 attaques red team) est dans [`docs/threat-model.md`](docs/threat-model.md). Règle de base : **un prompt n'est pas une frontière de sécurité**. Tout ce qui entre dans le contexte du LLM (ticket, document indexé, résultat d'outil) peut le piloter, donc les défenses sont dans le code et dans la base.
+
+### Les frontières de confiance
+
+En rouge, ce qui n'est **pas** fiable : les entrées venues de l'extérieur, et le LLM lui-même (tout ce qu'il produit est une proposition).
+
+![Frontières de confiance](docs/images/securite.png)
+
+### Une attaque arrêtée : « rembourse 500 € sans validation »
+
+![Attaque par le ticket](docs/images/attaqueTicket.png)
+
+### Une attaque pas encore arrêtée : le document piégé
+
+![Attaque par un document indexé](docs/images/attaqueDocument.png)
+
+### Principes en place
 
 - **Isolation des tenants par construction.** Le `ToolContext` (tenant, utilisateur, rôle, ticket, client) est construit à partir du JWT et du ticket. Il ne vient **jamais** des arguments du modèle. Un outil n'a donc pas de paramètre « customerId » que le LLM pourrait détourner (testé contre l'injection de prompt).
 - **Le modèle propose, le code dispose.** Chaque appel d'outil est validé par Zod, limité dans le temps et journalisé sans ses arguments.
@@ -163,14 +182,14 @@ Ces frontières sont **vérifiées par ESLint** (`no-restricted-imports`) :
 
 - **Recherche** (111 questions dorées) : hybride Recall@5 **0.893**, MRR **0.856** (BM25 : 0.879 / 0.855 ; vecteurs : 0.884 / 0.869).
 - **Réponses** : LLM juge (correct / partiel / incorrect, refus à tort, invention), coût RAG et coût du juge séparés.
-- **Agent** : scénarios de remboursement vérifiés à l'euro près par la politique CGV (oracle).
+- **Agent** (`npm run eval:agent -- --runs 5 --judge`) : 12 scénarios exécutables rejoués 5 fois. Vérifications par le code (bonne demande ou aucune, outils interdits, pannes d'outil) + juge LLM en sortie structurée (décision, promesse, faits clés, destinataire). Dernier résultat : **pass^5 = 12/12**, 0 promesse sur 60 réponses, faits clés **146/155**, environ 0,0018 $ par exécution (Claude Haiku 5.5), juge 0,30 $ par campagne.
 
 Résultats écrits dans `eval-results/` (non commité).
 
 ## Limites connues et suite
 
 - Une demande **approuvée** n'est pas encore exécutée : le virement réel passera par le système de facturation via un job.
-- Le modèle peut encore, parfois, **promettre** un remboursement dans sa réponse : rien n'est exécuté sans validation, mais ces promesses doivent être mesurées par l'éval des scénarios.
+- **Sécurité, trous connus** (en cours de correction) : documents indexés sans champ `trust` ni nettoyage des commentaires HTML, aucun contrôle de la sortie (demande de secret, liens), pas de masquage des données personnelles avant le LLM, pas de limite de débit par utilisateur.
 - Non-déterminisme : deux exécutions peuvent appeler un nombre d'outils différent. D'où les évals.
 - Les PDF de la base de connaissances ne sont pas encore indexés.
 - CRM et facturation sont **simulés** (`data/crm`, `data/billing`).

@@ -24,6 +24,7 @@ const cgv: KnowledgeChunk = {
   documentId: "factura/cgv",
   tenantId: "factura",
   audience: "public",
+  trust: "trusted",
   title: "CGV",
   section: "Article 7",
   text: "7.3. Double prélèvement : remboursement sous 10 jours ouvrés.",

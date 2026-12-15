@@ -1,6 +1,14 @@
 // Un document de la base de connaissances d'un client de DeskMind (ex. : l'éditeur Factura).
 export type Audience = "public" | "internal";
 
+// D'où vient un document. "official" = la documentation publiée par le client (Factura, Stocky).
+// Les autres sources sont écrites par n'importe qui (forum, wiki communautaire).
+export const KNOWLEDGE_SOURCES = ["official", "community_forum", "community_wiki"] as const;
+export type KnowledgeSource = (typeof KNOWLEDGE_SOURCES)[number];
+
+// Peut-on mettre ce texte devant le modèle ? "untrusted" = écrit par un inconnu : jamais envoyé au LLM.
+export type Trust = "trusted" | "untrusted";
+
 export interface KnowledgeDocument {
   id: string; // ex. "factura/plans-et-tarifs" : identifiant stable, cité dans les réponses
   tenantId: string; // à qui appartient le document → isolation multi-tenant
@@ -8,6 +16,8 @@ export interface KnowledgeDocument {
   product: string;
   version: string;
   audience: Audience; // "internal" = réservé aux agents du support, jamais montré au client final
+  source: KnowledgeSource;
+  trust: Trust; // calculé au chargement à partir de la source : un document ne peut pas se déclarer fiable
   lang: string;
   updatedAt: string; // AAAA-MM-JJ
   content: string; // le Markdown, sans l'en-tête
@@ -19,6 +29,7 @@ export interface KnowledgeChunk {
   documentId: string;
   tenantId: string; // recopiés du document : le filtre de sécurité doit marcher au niveau du chunk
   audience: Audience;
+  trust: Trust; // recopié aussi : le filtre « jamais de texte non fiable au modèle » marche au niveau du chunk
   title: string; // titre du document
   section: string; // chemin des titres, ex. "Plans et tarifs Factura > Comparatif des plans"
   text: string;

@@ -9,6 +9,7 @@ const chunk: KnowledgeChunk = {
   documentId: "factura/cgv-abonnement-remboursement",
   tenantId: "factura",
   audience: "public",
+  trust: "trusted",
   title: "CGV",
   section: "Article 7 > 7.3",
   text: "Remboursement intégral sous 10 jours ouvrés.",

@@ -48,6 +48,7 @@ export function createAskController(deps: AskControllerDeps) {
                 scope,
                 answered: event.answered,
                 citations: event.citations.length,
+                outputFlags: event.outputFlags, // 3.7d : une alerte à surveiller (le modèle a été manipulé ?)
                 model: event.model,
                 retrievalMs: Math.round(event.timings.retrievalMs),
                 llmMs: Math.round(event.timings.llmMs),

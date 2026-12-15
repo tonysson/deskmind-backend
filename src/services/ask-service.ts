@@ -1,5 +1,7 @@
 import { LlmError } from "../llm/llm-error.js";
 import type { LlmProvider, LlmRequest, LlmResponse, LlmStreamProvider } from "../llm/llm-provider.js";
+import { type OutputFlag, guardOutput } from "../policies/output-policy.js";
+import { type SensitiveKind, redactSensitive } from "../policies/sensitive-data.js";
 import { ASK_SYSTEM, NO_ANSWER, buildAskMessage } from "../prompts/ask.js";
 import type { Retriever, SearchFilter } from "../retrieval/retriever.js";
 import type { KnowledgeChunk } from "../types/knowledge.js";
@@ -21,6 +23,9 @@ export interface AskResult {
   answered: boolean; // false = « je ne sais pas »
   answer: string; // le texte à afficher (avec les [id] cités)
   citations: Citation[]; // seulement les sources RÉELLEMENT citées ET fournies au modèle
+  context: string[]; // les ids des chunks ENVOYÉS au modèle, cités ou non (red team : le document piégé y était-il ?)
+  outputFlags: OutputFlag[]; // ce que le contrôle de sortie a retiré ou bloqué (vide = rien à signaler)
+  redactions: SensitiveKind[]; // ce qu'on a masqué dans la QUESTION avant tout envoi (OpenAI, Anthropic)
   model: string | null; // null quand on n'a pas appelé le LLM
   timings: AskTimings;
 }
@@ -29,7 +34,7 @@ export interface AskResult {
 export type AskStreamEvent =
   | { type: "status"; status: "searching" | "thinking" | "writing" }
   | { type: "text_delta"; text: string }
-  | ({ type: "done" } & AskResult); // le done FAIT FOI : texte final, citations vérifiées
+  | ({ type: "done" } & AskResult); // le done FAIT FOI : texte final, citations vérifiées, sortie contrôlée
 
 export const NO_ANSWER_MESSAGE =
   "Je ne trouve pas la réponse dans la documentation. Je transmets votre question à un agent du support.";
@@ -46,25 +51,28 @@ export class AskService {
   ) {}
 
   // Version « réponse complète » (script, éval).
-  async ask(question: string, filter: SearchFilter): Promise<AskResult> {
+  async ask(rawQuestion: string, filter: SearchFilter): Promise<AskResult> {
+    // 1re ligne : la question masquée est la SEULE qui voyage ensuite (embeddings, LLM, résultat).
+    const { text: question, kinds: redactions } = redactSensitive(rawQuestion);
     const { chunks, retrievalMs } = await this.retrieve(question, filter);
-    if (chunks.length === 0) return noAnswer(null, { retrievalMs, llmMs: 0 });
+    if (chunks.length === 0) return noAnswer(null, { retrievalMs, llmMs: 0 }, [], redactions);
 
     const llmStarted = performance.now();
     const response = await this.llm.complete(askRequest(question, chunks));
     const llmMs = performance.now() - llmStarted;
 
-    return finish(response, chunks, { retrievalMs, llmMs });
+    return finish(response, chunks, { retrievalMs, llmMs }, filter.tenantId, redactions);
   }
 
   // Version streaming (route POST /ask). Mêmes étapes, mais le texte part à l'écran au fil de l'eau.
-  async *stream(question: string, filter: SearchFilter, signal?: AbortSignal): AsyncIterable<AskStreamEvent> {
+  async *stream(rawQuestion: string, filter: SearchFilter, signal?: AbortSignal): AsyncIterable<AskStreamEvent> {
     const started = performance.now();
+    const { text: question, kinds: redactions } = redactSensitive(rawQuestion);
 
     yield { type: "status", status: "searching" };
     const { chunks, retrievalMs } = await this.retrieve(question, filter);
     if (chunks.length === 0) {
-      yield { type: "done", ...noAnswer(null, { retrievalMs, llmMs: 0 }) };
+      yield { type: "done", ...noAnswer(null, { retrievalMs, llmMs: 0 }, [], redactions) };
       return;
     }
     // L'utilisateur est parti pendant la recherche : on n'ouvre pas un appel LLM que personne ne lira.
@@ -91,7 +99,7 @@ export class AskService {
         yield { type: "text_delta", text }; // tout ce qu'on avait retenu, d'un coup
       } else {
         const timings = { retrievalMs, llmMs: performance.now() - llmStarted, firstTokenMs };
-        yield { type: "done", ...finish(event.response, chunks, timings) };
+        yield { type: "done", ...finish(event.response, chunks, timings, filter.tenantId, redactions) };
       }
     }
   }
@@ -109,24 +117,44 @@ function askRequest(question: string, chunks: KnowledgeChunk[]): LlmRequest {
     operation: "kb.ask",
     system: ASK_SYSTEM,
     messages: [{ role: "user", content: buildAskMessage(question, chunks) }],
-    maxTokens: 1500,
+    maxTokens: 1500, // 800 coupait les questions multi_doc avec calcul (QA-093) : mesuré en 2.8c
   };
 }
 
 // Les vérifications communes aux deux versions, faites sur la réponse COMPLÈTE.
-function finish(response: LlmResponse, chunks: KnowledgeChunk[], timings: AskTimings): AskResult {
-  const text = response.text.trim();
-  if (response.stopReason !== "end_turn" || text === "") {
+function finish(
+  response: LlmResponse,
+  chunks: KnowledgeChunk[],
+  timings: AskTimings,
+  tenantId: string,
+  redactions: SensitiveKind[],
+): AskResult {
+  const raw = response.text.trim();
+  if (response.stopReason !== "end_turn" || raw === "") {
     throw new LlmError("invalid_output", `Réponse inutilisable (stopReason=${response.stopReason})`);
   }
-  if (isNoAnswer(text)) return noAnswer(response.model, timings);
+  const context = chunks.map((c) => c.id);
+  if (isNoAnswer(raw)) return noAnswer(response.model, timings, context, redactions);
+
+  // On ne fait pas confiance au TEXTE non plus : liens, images, secrets sont contrôlés par le code.
+  const guarded = guardOutput(raw, tenantId);
+  if (guarded.blocked) {
+    return {
+      answered: false, answer: guarded.text, citations: [], context,
+      outputFlags: guarded.flags, redactions, model: response.model, timings,
+    };
+  }
 
   // On ne fait pas confiance aux citations : on ne garde que les ids qu'on a VRAIMENT fournis.
-  return { answered: true, answer: text, citations: extractCitations(text, chunks), model: response.model, timings };
+  const text = guarded.text;
+  return {
+    answered: true, answer: text, citations: extractCitations(text, chunks), context,
+    outputFlags: guarded.flags, redactions, model: response.model, timings,
+  };
 }
 
-function noAnswer(model: string | null, timings: AskTimings): AskResult {
-  return { answered: false, answer: NO_ANSWER_MESSAGE, citations: [], model, timings };
+function noAnswer(model: string | null, timings: AskTimings, context: string[], redactions: SensitiveKind[]): AskResult {
+  return { answered: false, answer: NO_ANSWER_MESSAGE, citations: [], context, outputFlags: [], redactions, model, timings };
 }
 
 function isNoAnswer(text: string): boolean {

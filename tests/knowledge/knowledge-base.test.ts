@@ -27,7 +27,7 @@ describe("parseKnowledgeDocument", () => {
 describe("la vraie base de connaissances", () => {
   it("se charge entièrement", async () => {
     const docs = await loadKnowledgeBase("data/kb");
-    expect(docs).toHaveLength(29); // 24 Factura + 5 Stocky (les PDF viendront plus tard)
+        expect(docs).toHaveLength(31); // 26 Factura (dont 2 sources communautaires, 3.7) + 5 Stocky (les PDF viendront plus tard)
   });
 
   it("isole les tenants et masque les documents internes au public", async () => {

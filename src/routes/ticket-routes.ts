@@ -1,16 +1,19 @@
 import { Router } from "express";
 import type { createAgentController } from "../controllers/agent-controller.js";
 import type { createTicketController } from "../controllers/ticket-controller.js";
+import type { CostLimit } from "../middlewares/rate-limit.js";
 
 export function ticketRoutes(
   controller: ReturnType<typeof createTicketController>,
   agent: ReturnType<typeof createAgentController>,
+  limit: CostLimit,
 ) {
   const router = Router();
   router.get("/", controller.list);
   router.get("/:id", controller.get);
-  router.post("/:id/summary", controller.summary);
-  router.post("/:id/summary/stream", controller.summaryStream);
-  router.post("/:id/assist", agent.assist);
+  // Les lectures ne coûtent rien : pas de limite. Chaque appel LLM, lui, consomme des points.
+  router.post("/:id/summary", limit(1), controller.summary);
+  router.post("/:id/summary/stream", limit(1), controller.summaryStream);
+  router.post("/:id/assist", limit(5), agent.assist); // jusqu'à 6 tours de LLM + des embeddings
   return router;
 }

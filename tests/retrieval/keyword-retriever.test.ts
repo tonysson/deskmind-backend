@@ -5,7 +5,7 @@ import { tokenize } from "../../src/retrieval/tokenize.js";
 import type { KnowledgeChunk } from "../../src/types/knowledge.js";
 
 function chunk(id: string, text: string, overrides: Partial<KnowledgeChunk> = {}): KnowledgeChunk {
-  return { id, documentId: id, tenantId: "factura", audience: "public", title: "Doc", section: "Doc", text, ...overrides };
+  return { id, documentId: id, tenantId: "factura", audience: "public", trust: "trusted", title: "Doc", section: "Doc", text, ...overrides };
 }
 
 // Un agent du support de Factura : il voit les documents publics ET internes.

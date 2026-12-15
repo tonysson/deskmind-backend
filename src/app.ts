@@ -7,6 +7,7 @@ import { createAskController } from "./controllers/ask-controller.js";
 import { createTicketController } from "./controllers/ticket-controller.js";
 import { authenticate } from "./middlewares/authenticate.js";
 import { errorHandler } from "./middlewares/error-handler.js";
+import { costLimit, memoryRateLimiters, type RateLimiters } from "./middlewares/rate-limit.js";
 import { requestContext } from "./middlewares/request-context.js";
 import type { Logger } from "./observability/logger.js";
 import { approvalRoutes } from "./routes/approval-routes.js";
@@ -29,6 +30,8 @@ export interface AppDeps {
   tokenVerifier: TokenVerifier;
   logger: Logger;
   corsOrigins?: string[]; // les fronts autorisés à appeler l'API depuis un navigateur
+  // Absent = des compteurs en mémoire (tests, dev) : la limite existe TOUJOURS, c'est le défaut sûr.
+  rateLimiters?: RateLimiters;
 }
 
 export function createApp(deps: AppDeps) {
@@ -37,11 +40,15 @@ export function createApp(deps: AppDeps) {
   app.use(requestContext(deps.logger)); // toujours en PREMIER
   app.use(
     cors({
-      origin: deps.corsOrigins ?? [], // liste blanche explicite, jamais "*" avec des jetons
+      origin: deps.corsOrigins ?? [], 
       exposedHeaders: ["x-request-id"], // pour que le front puisse lire cet en-tête
     }),
   );
-  app.use(express.json());
+ 
+  app.use(express.json({ limit: "32kb" }));
+
+  // Le coût de chaque route en points (≈ appels LLM). L'agent peut faire jusqu'à 6 tours : il coûte plus.
+  const limit = costLimit(deps.rateLimiters ?? memoryRateLimiters(), deps.logger);
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
@@ -49,9 +56,9 @@ export function createApp(deps: AppDeps) {
   app.use(
     "/tickets",
     authenticate(deps.tokenVerifier),
-    ticketRoutes(createTicketController(deps), createAgentController(deps)),
+    ticketRoutes(createTicketController(deps), createAgentController(deps), limit),
   );
-  app.use("/ask", authenticate(deps.tokenVerifier), askRoutes(createAskController(deps)));
+  app.use("/ask", authenticate(deps.tokenVerifier), askRoutes(createAskController(deps), limit));
   app.use("/approvals", authenticate(deps.tokenVerifier), approvalRoutes(createApprovalController(deps)));
 
   app.use(errorHandler(deps.logger)); // toujours en DERNIER

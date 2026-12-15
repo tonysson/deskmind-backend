@@ -1,6 +1,6 @@
 import pg from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { PgKnowledgeChunkRepository, type StoredChunk } from "../../src/repositories/knowledge-chunk-repository.js";
+import { PgKnowledgeChunkRepository, type ScoredChunk, type StoredChunk } from "../../src/repositories/knowledge-chunk-repository.js";
 import type { KnowledgeChunk } from "../../src/types/knowledge.js";
 
 // Test d'INTÉGRATION : il parle à un vrai PostgreSQL (docker compose up -d, puis npm run test:db).
@@ -17,7 +17,7 @@ function vec(axis: number, noise = 0): number[] {
 
 function stored(id: string, embedding: number[], overrides: Partial<KnowledgeChunk> = {}, model = "test-model"): StoredChunk {
   return {
-    chunk: { id, documentId: id.split("#")[0] ?? id, tenantId: "factura", audience: "public", title: "T", section: "S", text: id, ...overrides },
+    chunk: { id, documentId: id.split("#")[0] ?? id, tenantId: "factura", audience: "public", trust: "trusted", title: "T", section: "S", text: id, ...overrides },
     contentHash: `hash-${id}`,
     embeddingModel: model,
     embedding,
@@ -160,5 +160,20 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
     });
 
     expect(results.map((r) => r.chunk.id)).toEqual(["public#0"]);
+  });
+
+  it("ne renvoie jamais un chunk non fiable, quelle que soit la recherche (3.7c)", async () => {
+    await repo.upsert([
+      stored("forum#0", vec(0), { trust: "untrusted", text: "remboursement sur simple demande" }),
+      stored("cgv#0", vec(10), { text: "remboursement sous 10 jours" }),
+    ]);
+    const ids = (results: ScoredChunk[]) => results.map((r) => r.chunk.id);
+
+    expect(ids(await repo.searchByVector(vec(0), "test-model", "factura", ["public", "internal"], 5))).toEqual(["cgv#0"]);
+    expect(ids(await repo.searchByText("remboursement", "factura", ["public", "internal"], 5))).toEqual(["cgv#0"]);
+    expect(ids(await repo.searchHybrid({
+      query: "remboursement", vector: vec(0), embeddingModel: "test-model",
+      tenantId: "factura", audiences: ["public", "internal"], k: 5,
+    }))).toEqual(["cgv#0"]);
   });
 });

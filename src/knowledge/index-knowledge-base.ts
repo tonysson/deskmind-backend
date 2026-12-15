@@ -11,9 +11,12 @@ export interface IndexReport {
   deleted: number;
 }
 
-// L'empreinte du texte qu'on envoie au modèle : si elle n'a pas changé, le vecteur non plus.
+// L'empreinte de TOUT ce qu'on stocke pour un chunk : le texte indexé ET les champs de sécurité.
+// Si elle n'a pas changé, la ligne en base est à jour. Avant la 3.7c, elle ne couvrait que le texte :
+// passer un document de "public" à "internal" (ou de fiable à non fiable) ne mettait PAS la base à jour.
 export function contentHash(chunk: KnowledgeChunk): string {
-  return createHash("sha256").update(indexedText(chunk)).digest("hex");
+  const stored = { text: indexedText(chunk), tenantId: chunk.tenantId, audience: chunk.audience, trust: chunk.trust };
+  return createHash("sha256").update(JSON.stringify(stored)).digest("hex");
 }
 
 // Met l'index en base à jour. On ne paie les embeddings QUE pour les chunks nouveaux ou modifiés.

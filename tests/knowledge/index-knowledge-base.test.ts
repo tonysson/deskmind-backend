@@ -36,8 +36,8 @@ class InMemoryChunkRepository implements KnowledgeChunkRepository {
   }
 }
 
-function chunk(id: string, text: string): KnowledgeChunk {
-  return { id, documentId: "doc", tenantId: "factura", audience: "public", title: "Doc", section: "Doc", text };
+function chunk(id: string, text: string, overrides: Partial<KnowledgeChunk> = {}): KnowledgeChunk {
+  return { id, documentId: "doc", tenantId: "factura", audience: "public", trust: "trusted", title: "Doc", section: "Doc", text, ...overrides };
 }
 
 const embedded = (fake: FakeEmbeddingProvider) => fake.calls.flat().length; // nombre de textes envoyés au modèle
@@ -88,5 +88,15 @@ describe("indexKnowledgeBase", () => {
 
     expect(report.updated).toBe(2);
     expect(repo.rows.get("a")?.embeddingModel).toBe("autre-modele");
+  });
+
+  it("met la base à jour si un champ de SÉCURITÉ change, même si le texte n'a pas bougé (3.7c)", async () => {
+    const repo = new InMemoryChunkRepository();
+    await indexKnowledgeBase([chunk("a", "un")], repo, new FakeEmbeddingProvider({}));
+
+    const report = await indexKnowledgeBase([chunk("a", "un", { trust: "untrusted" })], repo, new FakeEmbeddingProvider({}));
+
+    expect(report.updated).toBe(1);
+    expect(repo.rows.get("a")?.chunk.trust).toBe("untrusted");
   });
 });

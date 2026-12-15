@@ -11,6 +11,7 @@
     "lint": "eslint .",
     "test:watch": "vitest",
     "kb:stats": "tsx scripts/kb-stats.ts",
+    "eval:redteam": "tsx --env-file-if-exists=.env scripts/eval-redteam.ts",
     "ask": "tsx --env-file-if-exists=.env scripts/ask.ts",
     "kb:chunks": "tsx scripts/kb-chunks.ts",
     "docs:arch": "likec4 start doc/deskmind.md",
@@ -63,6 +64,7 @@
     "pg": "^8.23.1",
     "pgvector": "^0.3.1",
     "pino": "^10.4.0",
+    "rate-limiter-flexible": "^11.7.1",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   }

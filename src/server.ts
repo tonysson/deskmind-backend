@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { postgresRateLimiters, rateLimitConfigFromEnv } from "./middlewares/rate-limit.js";
 import { computeRefundTool } from "./agent/tools/compute-refund.js";
 import { getCustomerAccountTool } from "./agent/tools/get-customer-account.js";
 import { getInvoicesTool } from "./agent/tools/get-invoices.js";
@@ -82,6 +83,8 @@ const server = createApp({
   tokenVerifier,
   logger,
   corsOrigins,
+  // Les compteurs dans PostgreSQL : la limite tient même avec plusieurs serveurs (3.7e-2).
+  rateLimiters: postgresRateLimiters(pool, rateLimitConfigFromEnv(process.env)),
 }).listen(
   port,
   () => {

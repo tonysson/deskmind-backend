@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { toSql } from "pgvector/pg";
-import type { Audience, KnowledgeChunk } from "../types/knowledge.js";
+import type { Audience, KnowledgeChunk, Trust } from "../types/knowledge.js";
 
 // Ce qu'on stocke pour un chunk : le chunk, son empreinte, et le vecteur avec le modèle qui l'a produit.
 export interface StoredChunk {
@@ -53,6 +53,7 @@ interface ChunkRow {
   document_id: string;
   tenant_id: string;
   audience: Audience;
+  trust: Trust;
   title: string;
   section: string;
   text: string;
@@ -62,7 +63,7 @@ interface ChunkRow {
 function toScoredChunk(r: ChunkRow): ScoredChunk {
   return {
     chunk: {
-      id: r.id, documentId: r.document_id, tenantId: r.tenant_id, audience: r.audience,
+      id: r.id, documentId: r.document_id, tenantId: r.tenant_id, audience: r.audience, trust: r.trust,
       title: r.title, section: r.section, text: r.text,
     },
     score: Number(r.score),
@@ -70,7 +71,7 @@ function toScoredChunk(r: ChunkRow): ScoredChunk {
 }
 
 const COLUMNS = [
-  "id", "document_id", "tenant_id", "audience", "title", "section", "text",
+  "id", "document_id", "tenant_id", "audience", "trust", "title", "section", "text",
   "content_hash", "embedding_model", "embedding",
 ];
 
@@ -94,7 +95,7 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
     const params: unknown[] = [];
     const tuples = rows.map(({ chunk, contentHash, embeddingModel, embedding }) => {
       const values = [
-        chunk.id, chunk.documentId, chunk.tenantId, chunk.audience, chunk.title, chunk.section, chunk.text,
+        chunk.id, chunk.documentId, chunk.tenantId, chunk.audience, chunk.trust, chunk.title, chunk.section, chunk.text,
         contentHash, embeddingModel, toSql(embedding),
       ];
       // Chaque valeur devient un paramètre numéroté ($1, $2, …) : jamais de concaténation de texte.
@@ -124,11 +125,12 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
     k: number,
   ): Promise<ScoredChunk[]> {
     const { rows } = await this.db.query<ChunkRow>(
-      `SELECT id, document_id, tenant_id, audience, title, section, text,
+      `SELECT id, document_id, tenant_id, audience, trust, title, section, text,
               1 - (embedding <=> $1::vector) AS score   -- distance cosinus → similarité
          FROM knowledge_chunks
         WHERE tenant_id = $2                            -- la sécurité d'abord, dans la même requête
           AND audience = ANY($3::text[])
+          AND trust = 'trusted'                         -- jamais de texte non fiable devant le modèle
           AND embedding_model = $4                      -- ne comparer que des vecteurs du même modèle
         ORDER BY embedding <=> $1::vector               -- du plus proche au plus loin
         LIMIT $5`,
@@ -147,11 +149,12 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
       `WITH q AS (
          SELECT to_tsquery('simple', replace(plainto_tsquery('french_unaccent', $1)::text, ' & ', ' | ')) AS query
        )
-       SELECT id, document_id, tenant_id, audience, title, section, text,
+       SELECT id, document_id, tenant_id, audience, trust, title, section, text,
               ts_rank(search_vector, q.query) AS score   -- fréquence des racines, pondérée A (titre) / B (texte)
          FROM knowledge_chunks, q
         WHERE tenant_id = $2                     -- la sécurité d'abord, comme pour les vecteurs
           AND audience = ANY($3::text[])
+          AND trust = 'trusted'                  -- jamais de texte non fiable devant le modèle
           AND search_vector @@ q.query           -- au moins une racine de la question
         ORDER BY score DESC, id                  -- id : un ordre stable en cas d'égalité
         LIMIT $4`,
@@ -168,7 +171,9 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
   }: HybridSearchParams): Promise<ScoredChunk[]> {
     const { rows } = await this.db.query<ChunkRow>(
       `WITH allowed AS (                              -- la sécurité d'abord, UNE fois pour les deux recherches
-         SELECT * FROM knowledge_chunks WHERE tenant_id = $3 AND audience = ANY($4::text[])
+         SELECT * FROM knowledge_chunks
+          WHERE tenant_id = $3 AND audience = ANY($4::text[])
+            AND trust = 'trusted'                      -- jamais de texte non fiable devant le modèle
        ),
        q AS (
          SELECT to_tsquery('simple', replace(plainto_tsquery('french_unaccent', $2)::text, ' & ', ' | ')) AS query
@@ -192,7 +197,7 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
                 coalesce(1.0 / ($7 + v.rank), 0) + coalesce(1.0 / ($7 + t.rank), 0) AS score
            FROM by_vector v FULL OUTER JOIN by_text t USING (id)
        )
-       SELECT c.id, c.document_id, c.tenant_id, c.audience, c.title, c.section, c.text, f.score
+       SELECT c.id, c.document_id, c.tenant_id, c.audience, c.trust, c.title, c.section, c.text, f.score
          FROM fused f JOIN allowed c USING (id)
         ORDER BY f.score DESC, c.id
         LIMIT $8`,

@@ -3,6 +3,9 @@ import type { ToolRegistry } from "../agent/tools/tool-registry.js";
 import { LlmError } from "../llm/llm-error.js";
 import type { LlmEffort, LlmMessage, LlmProvider } from "../llm/llm-provider.js";
 import type { Logger } from "../observability/logger.js";
+import { type OutputFlag, guardOutput } from "../policies/output-policy.js";
+import { PROMPT_INPUT_LIMITS, clipForPrompt } from "../policies/prompt-limits.js";
+import { redactSensitive } from "../policies/sensitive-data.js";
 import { agentSystem } from "../prompts/agent.js";
 
 export interface AgentLimits {
@@ -32,6 +35,7 @@ export interface AgentRunResult {
   toolCalls: AgentToolCall[];
   turns: number;
   usage: { inputTokens: number; outputTokens: number };
+  outputFlags: OutputFlag[]; // ce que le contrôle de sortie a retiré ou bloqué dans la réponse
 }
 
 // Ce que l'agent raconte PENDANT qu'il travaille : l'écran montre chaque étape, pas un sablier muet.
@@ -71,8 +75,8 @@ export class AgentService {
   async run(input: AgentRunInput): Promise<AgentRunResult> {
     for await (const event of this.stream(input)) {
       if (event.type === "done") {
-        const { stopReason, answer, toolCalls, turns, usage } = event;
-        return { stopReason, answer, toolCalls, turns, usage };
+        const { stopReason, answer, toolCalls, turns, usage, outputFlags } = event;
+        return { stopReason, answer, toolCalls, turns, usage, outputFlags };
       }
     }
     throw new Error("Flux d'agent terminé sans événement done");
@@ -82,18 +86,29 @@ export class AgentService {
   async *stream({ message, ctx }: AgentRunInput, signal?: AbortSignal): AsyncGenerator<AgentEvent> {
     const today = this.options.today?.() ?? new Date().toISOString().slice(0, 10);
     const system = agentSystem(today, this.options.tenantName?.(ctx.tenantId) ?? ctx.tenantId);
-    const messages: LlmMessage[] = [{ role: "user", content: message }];
+    // Le message du client est masqué AVANT le 1er appel : ni le LLM, ni les arguments d'outils qu'il proposera, ni la trace ne verront la carte ou le mot de passe.
+       const { text: redacted, kinds: redactions } = redactSensitive(message);
+    // Puis on borne la taille (3.7g) : le 1er appel passe toujours, quel que soit le budget. Masquer PUIS couper.
+    const { text: safeMessage, clipped } = clipForPrompt(redacted, PROMPT_INPUT_LIMITS.ticketSubject + PROMPT_INPUT_LIMITS.ticketBody);
+    const messages: LlmMessage[] = [{ role: "user", content: safeMessage }];
     const toolCalls: AgentToolCall[] = [];
     const usage = { inputTokens: 0, outputTokens: 0 };
     let turns = 0;
 
-    const finish = (stopReason: AgentStopReason, answer: string | null): AgentEvent => {
+    const finish = (stopReason: AgentStopReason, rawAnswer: string | null): AgentEvent => {
+      // Le brouillon client sera copié dans un e-mail : on contrôle la réponse comme celle de /ask.
+      const guarded = rawAnswer === null ? null : guardOutput(rawAnswer, ctx.tenantId);
+      const answer = guarded?.text ?? null;
+      const outputFlags = guarded?.flags ?? [];
       // Le résumé du run : ni le message ni la réponse (données client), seulement de quoi surveiller.
       this.options.logger.info(
-        { event: "agent.run", tenantId: ctx.tenantId, ticketId: ctx.ticketId, stopReason, turns, toolCalls: toolCalls.length, ...usage },
+        {
+          event: "agent.run", tenantId: ctx.tenantId, ticketId: ctx.ticketId, stopReason, turns,
+          toolCalls: toolCalls.length, outputFlags, redactions, clipped, ...usage,
+        },
         "Agent terminé",
       );
-      return { type: "done", stopReason, answer, toolCalls, turns, usage };
+      return { type: "done", stopReason, answer, toolCalls, turns, usage, outputFlags };
     };
 
     while (turns < this.limits.maxTurns) {

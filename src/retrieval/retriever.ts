@@ -24,6 +24,8 @@ export function indexedText(chunk: KnowledgeChunk): string {
 }
 
 // La sécurité d'abord : appliquée par TOUTES les recherches, avant tout calcul de score.
+// 3 règles : le bon client, une audience que l'appelant a le droit de lire, et JAMAIS de texte non fiable.
+// La 3e ne dépend pas de l'appelant : ce n'est pas un droit, c'est une règle du système.
 export function isAllowed(chunk: KnowledgeChunk, filter: SearchFilter): boolean {
-  return chunk.tenantId === filter.tenantId && filter.audiences.includes(chunk.audience);
+  return chunk.tenantId === filter.tenantId && filter.audiences.includes(chunk.audience) && chunk.trust === "trusted";
 }

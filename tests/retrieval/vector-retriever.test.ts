@@ -6,7 +6,7 @@ import { VectorRetriever } from "../../src/retrieval/vector-retriever.js";
 import type { KnowledgeChunk } from "../../src/types/knowledge.js";
 
 function chunk(id: string, text: string, overrides: Partial<KnowledgeChunk> = {}): KnowledgeChunk {
-  return { id, documentId: id, tenantId: "factura", audience: "public", title: "Doc", section: "Doc", text, ...overrides };
+  return { id, documentId: id, tenantId: "factura", audience: "public", trust: "trusted", title: "Doc", section: "Doc", text, ...overrides };
 }
 
 const filter: SearchFilter = { tenantId: "factura", audiences: ["public", "internal"] };

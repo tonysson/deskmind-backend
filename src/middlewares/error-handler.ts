@@ -6,6 +6,14 @@ import { currentContext } from "../observability/request-context.js";
 
 export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (err, _req, res, _next) => {
+    if (err?.type === "entity.too.large") {
+      res.status(413).json({ error: "Requête trop volumineuse" });
+      return;
+    }
+    if (err?.type === "entity.parse.failed") {
+      res.status(400).json({ error: "JSON invalide" });
+      return;
+    }
     if (err instanceof UnauthorizedError) {
       res.status(401).json({ error: err.message });
       return;

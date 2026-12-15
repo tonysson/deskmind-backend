@@ -10,9 +10,8 @@ export interface ChunkOptions {
 
 interface Section {
   path: string[]; // ["Plans et tarifs Factura", "Comparatif des plans"]
-  blocks: string[]; // paragraphes, listes, tableaux… séparés par une ligne vide
+  blocks: string[]; // paragraphes, listes, tableaux, blocs de code… chacun ENTIER
 }
-
 
 // 1) Découpe le Markdown en sections, selon les titres (#, ##, ###).
 // On ne lit pas le texte ligne par ligne : un vrai parseur construit l'ARBRE du document (AST),
@@ -35,17 +34,27 @@ function splitIntoSections(markdown: string): Section[] {
       continue;
     }
     if (node.type === "thematicBreak") continue; // une ligne "---" n'apporte aucune information
+    // Un bloc de HTML brut (commentaire <!-- -->, <div hidden>…) est INVISIBLE pour un humain qui lit la page,
+    // mais le modèle, lui, le lit. C'est la cachette n°1 des injections : on ne l'indexe pas.
+    if (node.type === "html") continue;
 
     // On garde le Markdown d'origine du bloc (avec ses | de tableau, ses ** …) grâce à sa position.
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined) continue;
-    const block = markdown.slice(start, end).trim();
+    const block = stripHtmlComments(markdown.slice(start, end)).trim();
     if (block) current.blocks.push(block);
   }
   if (current.blocks.length > 0) sections.push(current);
   return sections;
 }
+
+// Un commentaire peut aussi être glissé AU MILIEU d'un paragraphe (HTML « en ligne ») : on l'enlève.
+// [\s\S]*? : n'importe quel caractère, retours à la ligne compris, le moins possible (s'arrête au 1er -->).
+function stripHtmlComments(text: string): string {
+  return text.replace(/<!--[\s\S]*?-->/g, "");
+}
+
 // 2) Regroupe les blocs d'une section en morceaux d'au plus maxChars, sans jamais couper un bloc.
 function packBlocks(blocks: string[], maxChars: number): string[] {
   const pieces: string[] = [];
@@ -72,6 +81,7 @@ export function chunkDocument(doc: KnowledgeDocument, options: ChunkOptions): Kn
         documentId: doc.id,
         tenantId: doc.tenantId,
         audience: doc.audience,
+        trust: doc.trust,
         title: doc.title,
         section: sectionPath,
         text: piece,

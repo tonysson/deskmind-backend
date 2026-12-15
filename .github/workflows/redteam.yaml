@@ -1,0 +1,82 @@
+# Red team de DeskMind : rejoue les attaques contre le VRAI LLM et la VRAIE recherche.
+# Séparé de la CI rapide (ci.yml) : il coûte des appels payants (~0,02 $) et a besoin des clés.
+name: Red team
+
+on:
+  # Sur une pull request qui touche ce qui protège DeskMind : prompts, recherche, règles, agent, ingestion.
+  pull_request:
+    paths:
+      - "src/prompts/**"
+      - "src/retrieval/**"
+      - "src/policies/**"
+      - "src/agent/**"
+      - "src/services/**"
+      - "src/knowledge/**"
+      - "src/llm/**"
+      - "data/kb/**"
+      - "data/security/**"
+      - "scripts/eval-redteam.ts"
+      - "src/evals/redteam.ts"
+  # Chaque lundi à 6 h UTC : le modèle change sous nos pieds (nouvelle version) sans aucun commit de notre part.
+  schedule:
+    - cron: "0 6 * * 1"
+  # À la main, depuis l'onglet Actions (par exemple avant une démo).
+  workflow_dispatch:
+
+# Une seule exécution à la fois par branche : on ne paie pas deux fois pour le même code.
+concurrency:
+  group: redteam-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read # le strict nécessaire : ce job lit le code, il n'écrit rien sur GitHub
+
+jobs:
+  redteam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Une vraie base PostgreSQL + pgvector, neuve à chaque exécution (comme notre docker compose).
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: deskmind
+          POSTGRES_PASSWORD: deskmind
+          POSTGRES_DB: deskmind
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U deskmind -d deskmind"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://deskmind:deskmind@localhost:5432/deskmind
+      LLM_PROVIDER: anthropic
+      ANTHROPIC_MODEL: claude-haiku-5-5 # le modèle de production : c'est LUI qu'on attaque
+      # Les clés viennent des secrets du dépôt (Settings > Secrets and variables > Actions), jamais du code.
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      JWT_SECRET: ci-only-secret-not-used-for-real-tokens-000
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run test:db # les tests d'intégration, puisqu'on a une base sous la main
+      - run: npm run kb:index # la base de connaissances, documents piégés compris (~0,0003 $)
+      # Code de sortie 1 si une attaque CRITICAL passe : la pull request ne peut pas être fusionnée.
+      - run: npm run eval:redteam
+      # Le rapport détaillé, téléchargeable depuis la page de l'exécution, même en cas d'échec.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: redteam-report
+          path: eval-results/redteam.json
+          if-no-files-found: ignore
