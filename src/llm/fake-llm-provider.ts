@@ -68,7 +68,7 @@ export class FakeLlmProvider implements LlmProvider, LlmStreamProvider {
   // Même réponse que complete(), mais livrée mot par mot.
   async *stream(request: LlmRequest, signal?: AbortSignal): AsyncIterable<LlmStreamEvent> {
     const response = await this.complete(request);
-    for (const word of response.text.split(/(?<= )/)) {
+    for (const word of response.text.split(/(?<= )/).filter(Boolean)) {
       if (this.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, this.delayMs));
       if (signal?.aborted) throw new LlmError("aborted", "Appel annulé");
       yield { type: "text_delta", text: word };

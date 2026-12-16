@@ -4,6 +4,7 @@ import type { TokenVerifier } from "./auth/jwt.js";
 import { createAgentController } from "./controllers/agent-controller.js";
 import { createApprovalController } from "./controllers/approval-controller.js";
 import { createAskController } from "./controllers/ask-controller.js";
+import { createKnowledgeController } from "./controllers/knowledge-controller.js";
 import { createTicketController } from "./controllers/ticket-controller.js";
 import { authenticate } from "./middlewares/authenticate.js";
 import { errorHandler } from "./middlewares/error-handler.js";
@@ -12,10 +13,12 @@ import { requestContext } from "./middlewares/request-context.js";
 import type { Logger } from "./observability/logger.js";
 import { approvalRoutes } from "./routes/approval-routes.js";
 import { askRoutes } from "./routes/ask-routes.js";
+import { knowledgeRoutes } from "./routes/knowledge-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { AgentService } from "./services/agent-service.js";
 import type { ApprovalService } from "./services/approval-service.js";
 import type { AskService } from "./services/ask-service.js";
+import type { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import type { TicketService } from "./services/ticket-service.js";
 import type { TicketSummaryService } from "./services/ticket-summary-service.js";
 import type { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
@@ -32,6 +35,8 @@ export interface AppDeps {
   corsOrigins?: string[]; // les fronts autorisés à appeler l'API depuis un navigateur
   // Absent = des compteurs en mémoire (tests, dev) : la limite existe TOUJOURS, c'est le défaut sûr.
   rateLimiters?: RateLimiters;
+  // 4.4b : l'extrait d'une source citée. Optionnel : absent, la route n'existe pas (les tests des autres routes n'en ont pas besoin).
+  knowledgeSourceService?: KnowledgeSourceService;
 }
 
 export function createApp(deps: AppDeps) {
@@ -40,11 +45,12 @@ export function createApp(deps: AppDeps) {
   app.use(requestContext(deps.logger)); // toujours en PREMIER
   app.use(
     cors({
-      origin: deps.corsOrigins ?? [], 
-      exposedHeaders: ["x-request-id"], // pour que le front puisse lire cet en-tête
+      origin: deps.corsOrigins ?? [], // liste blanche explicite, jamais "*" avec des jetons
+      exposedHeaders: ["x-request-id", "Retry-After"], // en-têtes que le JavaScript du front a le DROIT de lire
     }),
   );
- 
+  // Taille max d'un corps JSON, écrite EXPLICITEMENT (le défaut d'Express est 100 Ko, et implicite).
+  // Nos plus gros corps (une question de 1 000 caractères, une note de 500) tiennent largement dans 32 Ko.
   app.use(express.json({ limit: "32kb" }));
 
   // Le coût de chaque route en points (≈ appels LLM). L'agent peut faire jusqu'à 6 tours : il coûte plus.
@@ -60,6 +66,10 @@ export function createApp(deps: AppDeps) {
   );
   app.use("/ask", authenticate(deps.tokenVerifier), askRoutes(createAskController(deps), limit));
   app.use("/approvals", authenticate(deps.tokenVerifier), approvalRoutes(createApprovalController(deps)));
+  if (deps.knowledgeSourceService) {
+    const knowledgeSourceService = deps.knowledgeSourceService;
+    app.use("/knowledge", authenticate(deps.tokenVerifier), knowledgeRoutes(createKnowledgeController({ knowledgeSourceService })));
+  }
 
   app.use(errorHandler(deps.logger)); // toujours en DERNIER
   return app;

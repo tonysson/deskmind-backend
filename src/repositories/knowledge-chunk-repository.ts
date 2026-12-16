@@ -117,6 +117,22 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
     return rowCount ?? 0;
   }
 
+    // 4.4b : UN chunk par son id, pour montrer l'extrait d'une source citée. MÊME filtre que les recherches :
+  // un id deviné (autre tenant, document interne, document non fiable) donne « introuvable », jamais le texte.
+  async findById(id: string, tenantId: string, audiences: Audience[]): Promise<KnowledgeChunk | null> {
+    const { rows } = await this.db.query<ChunkRow>(
+      `SELECT id, document_id, tenant_id, audience, trust, title, section, text, 0 AS score
+         FROM knowledge_chunks
+        WHERE id = $1
+          AND tenant_id = $2
+          AND audience = ANY($3::text[])
+          AND trust = 'trusted'`,
+      [id, tenantId, audiences],
+    );
+    const row = rows[0];
+    return row ? toScoredChunk(row).chunk : null;
+  }
+
   async searchByVector(
     vector: number[],
     embeddingModel: string,

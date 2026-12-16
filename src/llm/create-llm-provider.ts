@@ -6,6 +6,7 @@ import type { LlmCallRecorder } from "./llm-usage-log.js";
 import { MeteredLlmProvider } from "./metered-llm-provider.js";
 import { MeteredLlmStreamProvider } from "./metered-llm-stream-provider.js";
 import { RetryingLlmProvider } from "./retrying-llm-provider.js";
+import { RetryingLlmStreamProvider } from "./retrying-llm-stream-provider.js";
 
 export interface Llm {
   llm: LlmProvider; // appels « question → réponse complète »
@@ -28,7 +29,7 @@ export function createLlm(env: NodeJS.ProcessEnv, recorder: LlmCallRecorder): Ll
 
   return {
     llm: new RetryingLlmProvider(new MeteredLlmProvider(base, recorder), { maxAttempts: 3, baseDelayMs: 500 }),
-    // Pas de retry automatique en streaming : une fois du texte envoyé à l'écran, on ne peut pas « recommencer » en silence.
-    streamer: new MeteredLlmStreamProvider(base, recorder),
+    // Retry en streaming SEULEMENT avant le 1er morceau : une fois du texte à l'écran, on ne recommence pas en silence.
+    streamer: new RetryingLlmStreamProvider(new MeteredLlmStreamProvider(base, recorder), { maxAttempts: 3, baseDelayMs: 500 }),
   };
 }

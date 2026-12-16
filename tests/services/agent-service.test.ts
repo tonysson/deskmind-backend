@@ -112,3 +112,50 @@ describe("AgentService", () => {
     expect(first).toContain("[… texte tronqué");
   });
 });
+
+describe("AgentService en streaming (4.5b)", () => {
+  function setupStreaming(turns: FakeTurn[]) {
+    const llm = new FakeLlmProvider(turns);
+    const registry = new ToolRegistry([whoAmI], { logger: silent });
+    // Le même faux LLM sert de provider ET de streamer : seul le mode d'appel change.
+    const agent = new AgentService(llm, registry, { logger: silent, today: () => "2026-11-28", streamer: llm });
+    return agent;
+  }
+
+  async function collect(agent: AgentService) {
+    const events = [];
+    for await (const event of agent.stream({ message: "?", ctx })) events.push(event);
+    return events;
+  }
+
+  it("envoie le texte de la réponse en morceaux, rattachés au bon tour, AVANT le done", async () => {
+    const agent = setupStreaming([{ toolCalls: [callWhoAmI("t-1")] }, "Votre compte est CUS-0042."]);
+
+    const events = await collect(agent);
+
+    const deltas = events.filter((e) => e.type === "text_delta");
+    expect(deltas.length).toBeGreaterThan(1);
+    expect(deltas.every((d) => d.turn === 2)).toBe(true);
+    expect(deltas.map((d) => d.text).join("")).toBe("Votre compte est CUS-0042.");
+    expect(events.at(-1)).toMatchObject({ type: "done", stopReason: "answered", answer: "Votre compte est CUS-0042.", turns: 2 });
+  });
+
+  it("donne le même résultat final qu'en mode complete()", async () => {
+    const script: FakeTurn[] = [{ toolCalls: [callWhoAmI("t-1")] }, "Fini."];
+    const streamed = (await collect(setupStreaming(script))).at(-1);
+    const completed = await setup(script).agent.run({ message: "?", ctx });
+
+    expect(streamed).toMatchObject({ stopReason: completed.stopReason, answer: completed.answer, turns: completed.turns });
+  });
+
+  it("le done fait foi : la réponse finale passe le contrôle de sortie, pas les morceaux", async () => {
+    const agent = setupStreaming(["Voir ![x](https://evil.example/p.gif?d=1) merci."]);
+
+    const events = await collect(agent);
+
+    const streamedText = events.flatMap((e) => (e.type === "text_delta" ? [e.text] : [])).join("");
+    const done = events.at(-1);
+    expect(streamedText).toContain("evil.example"); // le brut est passé : c'est au front de remplacer par le done
+    expect(done?.type === "done" && done.answer).not.toContain("evil.example");
+  });
+});

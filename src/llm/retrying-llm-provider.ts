@@ -7,7 +7,14 @@ export interface RetryOptions {
   sleep?: (ms: number) => Promise<void>;
 }
 
-const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+export const realSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// 1re attente ≈ base, 2e ≈ 2 × base, 3e ≈ 4 × base… avec un peu de hasard (« jitter »).
+// Exportée : le retry des flux (retrying-llm-stream-provider.ts) attend de la même façon.
+export function backoffDelay(attempt: number, baseDelayMs: number): number {
+  const exponential = baseDelayMs * 2 ** (attempt - 1);
+  return Math.round(exponential * (0.5 + Math.random() / 2));
+}
 
 export class RetryingLlmProvider implements LlmProvider {
   readonly name: string;
@@ -29,14 +36,8 @@ export class RetryingLlmProvider implements LlmProvider {
       } catch (error) {
         const canRetry = error instanceof LlmError && error.retryable;
         if (!canRetry || attempt >= this.options.maxAttempts) throw error;
-        await this.sleep(error.retryAfterMs ?? this.backoff(attempt));
+        await this.sleep(error.retryAfterMs ?? backoffDelay(attempt, this.options.baseDelayMs));
       }
     }
-  }
-
-  // 1re attente ≈ base, 2e ≈ 2 × base, 3e ≈ 4 × base… avec un peu de hasard (« jitter »).
-  private backoff(attempt: number): number {
-    const exponential = this.options.baseDelayMs * 2 ** (attempt - 1);
-    return Math.round(exponential * (0.5 + Math.random() / 2));
   }
 }

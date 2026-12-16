@@ -176,4 +176,19 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
       tenantId: "factura", audiences: ["public", "internal"], k: 5,
     }))).toEqual(["cgv#0"]);
   });
+    it("findById : même filtre de sécurité que les recherches (tenant, audience, confiance) (4.4b)", async () => {
+    await repo.upsert([
+      stored("pub#0", vec(0)),
+      stored("int#0", vec(1), { audience: "internal" }),
+      stored("forum#0", vec(2), { trust: "untrusted" }),
+      stored("stocky#0", vec(3), { tenantId: "stocky" }),
+    ]);
+
+    expect(await repo.findById("pub#0", "factura", ["public"])).toMatchObject({ id: "pub#0", title: "T", text: "pub#0" });
+    expect(await repo.findById("int#0", "factura", ["public"])).toBeNull(); // interne, demandé en public
+    expect(await repo.findById("int#0", "factura", ["public", "internal"])).toMatchObject({ id: "int#0" });
+    expect(await repo.findById("forum#0", "factura", ["public"])).toBeNull(); // non fiable : jamais
+    expect(await repo.findById("stocky#0", "factura", ["public"])).toBeNull(); // autre tenant
+    expect(await repo.findById("absent#0", "factura", ["public"])).toBeNull();
+  });
 });

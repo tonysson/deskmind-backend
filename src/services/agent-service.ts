@@ -1,7 +1,7 @@
 import type { ToolContext } from "../agent/tools/tool.js";
 import type { ToolRegistry } from "../agent/tools/tool-registry.js";
 import { LlmError } from "../llm/llm-error.js";
-import type { LlmEffort, LlmMessage, LlmProvider } from "../llm/llm-provider.js";
+import type { LlmEffort, LlmMessage, LlmProvider, LlmRequest, LlmResponse, LlmStreamProvider } from "../llm/llm-provider.js";
 import type { Logger } from "../observability/logger.js";
 import { type OutputFlag, guardOutput } from "../policies/output-policy.js";
 import { PROMPT_INPUT_LIMITS, clipForPrompt } from "../policies/prompt-limits.js";
@@ -41,6 +41,9 @@ export interface AgentRunResult {
 // Ce que l'agent raconte PENDANT qu'il travaille : l'écran montre chaque étape, pas un sablier muet.
 export type AgentEvent =
   | { type: "status"; status: "thinking"; turn: number } // un appel au LLM part
+  // Un morceau de texte du tour en cours (seulement avec un streamer). PROVISOIRE : non contrôlé par
+  // guardOutput, et peut n'être qu'un préambule si le tour finit par des appels d'outils. Le done fait foi.
+  | { type: "text_delta"; turn: number; text: string }
   | { type: "tool_call"; id: string; turn: number; name: string; input: unknown }
   | { type: "tool_result"; id: string; turn: number; name: string; output: string; isError: boolean; durationMs: number }
   | ({ type: "done" } & AgentRunResult); // fait foi, comme pour /ask
@@ -56,6 +59,9 @@ export interface AgentServiceOptions {
   effort?: LlmEffort;
   tenantName?: (tenantId: string) => string;
   today?: () => string; // injectable pour les tests (et pour rejouer un scénario daté)
+  // Facultatif : avec un streamer, chaque tour est appelé en flux et le texte part en text_delta.
+  // Sans (scripts, évals), chaque tour est un complete() : même boucle, même résultat.
+  streamer?: LlmStreamProvider;
 }
 
 // La boucle d'agent : appeler le LLM, exécuter les outils qu'il demande, recommencer, jusqu'à une réponse
@@ -86,8 +92,9 @@ export class AgentService {
   async *stream({ message, ctx }: AgentRunInput, signal?: AbortSignal): AsyncGenerator<AgentEvent> {
     const today = this.options.today?.() ?? new Date().toISOString().slice(0, 10);
     const system = agentSystem(today, this.options.tenantName?.(ctx.tenantId) ?? ctx.tenantId);
-    // Le message du client est masqué AVANT le 1er appel : ni le LLM, ni les arguments d'outils qu'il proposera, ni la trace ne verront la carte ou le mot de passe.
-       const { text: redacted, kinds: redactions } = redactSensitive(message);
+    // Le message du client est masqué AVANT le 1er appel : ni le LLM, ni les arguments d'outils qu'il
+    // proposera, ni la trace ne verront la carte ou le mot de passe.
+    const { text: redacted, kinds: redactions } = redactSensitive(message);
     // Puis on borne la taille (3.7g) : le 1er appel passe toujours, quel que soit le budget. Masquer PUIS couper.
     const { text: safeMessage, clipped } = clipForPrompt(redacted, PROMPT_INPUT_LIMITS.ticketSubject + PROMPT_INPUT_LIMITS.ticketBody);
     const messages: LlmMessage[] = [{ role: "user", content: safeMessage }];
@@ -122,14 +129,19 @@ export class AgentService {
 
       turns++;
       yield { type: "status", status: "thinking", turn: turns };
-      const response = await this.llm.complete({
-        operation: "agent.turn",
-        system,
-        messages,
-        tools: this.tools.definitions(),
-        maxTokens: this.limits.maxTokensPerTurn,
-        ...(this.options.effort ? { effort: this.options.effort } : {}),
-      });
+      // yield* : les text_delta de callLlm sortent directement de CE générateur, puis on récupère sa valeur de retour.
+      const response = yield* this.callLlm(
+        {
+          operation: "agent.turn",
+          system,
+          messages,
+          tools: this.tools.definitions(),
+          maxTokens: this.limits.maxTokensPerTurn,
+          ...(this.options.effort ? { effort: this.options.effort } : {}),
+        },
+        turns,
+        signal,
+      );
       usage.inputTokens += response.usage.inputTokens;
       usage.outputTokens += response.usage.outputTokens;
       messages.push({ role: "assistant", content: response.content }); // réflexion comprise, telle quelle
@@ -161,5 +173,17 @@ export class AgentService {
       });
     }
     yield finish("max_turns", null);
+  }
+
+  // Un tour de LLM : en flux si on a un streamer (les morceaux de texte sortent au fil de l'eau), sinon d'un bloc.
+  // Dans les deux cas, on RENVOIE la réponse complète (texte, appels d'outils, réflexion) : la boucle ne change pas.
+  private async *callLlm(request: LlmRequest, turn: number, signal?: AbortSignal): AsyncGenerator<AgentEvent, LlmResponse> {
+    const streamer = this.options.streamer;
+    if (!streamer) return await this.llm.complete(request);
+    for await (const event of streamer.stream(request, signal)) {
+      if (event.type === "text_delta") yield { type: "text_delta", turn, text: event.text };
+      else return event.response;
+    }
+    throw new LlmError("invalid_output", "Flux LLM terminé sans réponse complète");
   }
 }
