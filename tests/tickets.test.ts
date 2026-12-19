@@ -1,3 +1,4 @@
+import { pino } from "pino";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
@@ -5,14 +6,13 @@ import { JwtTokenVerifier, signDevToken } from "../src/auth/jwt.js";
 import { NotFoundError } from "../src/errors.js";
 import { FakeLlmProvider } from "../src/llm/fake-llm-provider.js";
 import { LlmError } from "../src/llm/llm-error.js";
+import type { LlmProvider, LlmStreamProvider } from "../src/llm/llm-provider.js";
 import { InMemoryTicketRepository } from "../src/repositories/ticket-repository.js";
 import { TicketService } from "../src/services/ticket-service.js";
 import { TicketSummaryService } from "../src/services/ticket-summary-service.js";
-import type { Ticket } from "../src/types/ticket.js";
-import type { LlmProvider, LlmStreamProvider } from "../src/llm/llm-provider.js";
 import { TicketSummaryStreamService } from "../src/services/ticket-summary-stream-service.js";
-import { unusedAskService } from "./helpers/ask.js";  
-import { pino } from "pino";
+import type { Ticket } from "../src/types/ticket.js";
+import { unusedAskService } from "./helpers/ask.js";
 import { unusedAgentService } from "./helpers/agent.js";
 import { unusedApprovalService } from "./helpers/approvals.js";
 
@@ -34,14 +34,14 @@ function makeTicket(overrides: Partial<Ticket> = {}): Ticket {
 function buildApp(tickets: Ticket[] = [], llm: LlmProvider = new FakeLlmProvider(), streamer: LlmStreamProvider = new FakeLlmProvider()) {
   const ticketService = new TicketService(new InMemoryTicketRepository(tickets));
   return createApp({
+    approvalService: unusedApprovalService(),
     ticketService,
-     agentService: unusedAgentService(),
     ticketSummaryService: new TicketSummaryService(ticketService, llm),
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, streamer),
-     approvalService: unusedApprovalService(),
+    askService: unusedAskService(),
+    agentService: unusedAgentService(),
     tokenVerifier: new JwtTokenVerifier(SECRET),
     logger: pino({ level: "silent" }),
-    askService: unusedAskService(),
   });
 }
 
@@ -68,7 +68,35 @@ describe("API /tickets", () => {
     const app = buildApp([makeTicket({ id: "t1", tenantId: "acme" }), makeTicket({ id: "t2", tenantId: "globex" })]);
     const res = await request(app).get("/tickets").set(await as("acme"));
     expect(res.status).toBe(200);
-    expect(res.body.map((t: Ticket) => t.id)).toEqual(["t1"]);
+    expect(res.body.items.map((t: Ticket) => t.id)).toEqual(["t1"]);
+    expect(res.body).toMatchObject({ total: 1, nextCursor: null });
+  });
+
+  it("5.2d-3 : pagine du plus récent au plus ancien, sans doublon ni trou", async () => {
+    // 5 tickets, dont deux à la MÊME heure (t3 et t4) : l'id doit les départager.
+    const app = buildApp([
+      makeTicket({ id: "t1", createdAt: "2026-11-28T09:00:00Z" }),
+      makeTicket({ id: "t2", createdAt: "2026-11-28T10:00:00Z" }),
+      makeTicket({ id: "t3", createdAt: "2026-11-28T11:00:00Z" }),
+      makeTicket({ id: "t4", createdAt: "2026-11-28T11:00:00Z" }),
+      makeTicket({ id: "t5", createdAt: "2026-11-28T12:00:00Z" }),
+    ]);
+    const headers = await as("acme");
+
+    const p1 = await request(app).get("/tickets?limit=2").set(headers);
+    const p2 = await request(app).get(`/tickets?limit=2&after=${p1.body.nextCursor}`).set(headers);
+    const p3 = await request(app).get(`/tickets?limit=2&after=${p2.body.nextCursor}`).set(headers);
+
+    const ids = (res: { body: { items: Ticket[] } }) => res.body.items.map((t) => t.id);
+    expect([ids(p1), ids(p2), ids(p3)]).toEqual([["t5", "t4"], ["t3", "t2"], ["t1"]]);
+    expect(p1.body.total).toBe(5);
+    expect(p3.body.nextCursor).toBeNull();
+  });
+
+  it("5.2d-3 : refuse un curseur abîmé et une limite hors bornes (400)", async () => {
+    const app = buildApp([makeTicket()]);
+    expect((await request(app).get("/tickets?after=pas-un-curseur").set(await as("acme"))).status).toBe(400);
+    expect((await request(app).get("/tickets?limit=1000").set(await as("acme"))).status).toBe(400);
   });
 
   it("renvoie 404 pour le ticket d'un autre tenant", async () => {
@@ -98,7 +126,7 @@ describe("Authentification", () => {
   it("ignore l'ancien en-tête x-tenant-id : seul le jeton compte", async () => {
     const app = buildApp([makeTicket({ id: "t2", tenantId: "globex" })]);
     const res = await request(app).get("/tickets").set(await as("acme")).set("x-tenant-id", "globex");
-    expect(res.body).toEqual([]);
+    expect(res.body.items).toEqual([]);
   });
 });
 

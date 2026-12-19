@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from "express";
+import multer from "multer";
 import { ConflictError, ForbiddenError, NotFoundError, UnauthorizedError, ValidationError } from "../errors.js";
 import { LlmError } from "../llm/llm-error.js";
 import type { Logger } from "../observability/logger.js";
@@ -6,12 +7,21 @@ import { currentContext } from "../observability/request-context.js";
 
 export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (err, _req, res, _next) => {
+    // Les erreurs du lecteur JSON d'Express (body-parser) : la faute est au CLIENT, pas au serveur.
+    // Sans ce cas, un corps trop gros ou mal formé finissait en 500 « Erreur interne » (et polluait les logs d'erreurs).
     if (err?.type === "entity.too.large") {
       res.status(413).json({ error: "Requête trop volumineuse" });
       return;
     }
     if (err?.type === "entity.parse.failed") {
       res.status(400).json({ error: "JSON invalide" });
+      return;
+    }
+    // 5.1d-2 : les erreurs de réception d'un fichier (multer). Trop gros → 413 ; le reste (2 fichiers,
+    // mauvais nom de champ…) → 400. Sans ce cas, elles finissaient en 500.
+    if (err instanceof multer.MulterError) {
+      const tooLarge = err.code === "LIMIT_FILE_SIZE";
+      res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Fichier trop volumineux (2 Mo maximum)" : "Envoi de fichier invalide" });
       return;
     }
     if (err instanceof UnauthorizedError) {

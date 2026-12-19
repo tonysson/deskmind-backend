@@ -23,9 +23,10 @@ export interface ScoredChunk {
 
 // Le contrat : l'indexeur et la recherche en dépendent, pas de PostgreSQL directement.
 export interface KnowledgeChunkRepository {
-  fingerprints(): Promise<Map<string, IndexedFingerprint>>;
+    // 5.1b : tout se fait PAR DOCUMENT. Indexer un document ne touche jamais les chunks des autres.
+  fingerprints(documentId: string): Promise<Map<string, IndexedFingerprint>>;
   upsert(rows: StoredChunk[]): Promise<void>;
-  deleteAllExcept(ids: string[]): Promise<number>;
+  deleteDocumentChunksExcept(documentId: string, keepIds: string[]): Promise<number>;
   searchByVector(
     vector: number[],
     embeddingModel: string,
@@ -81,9 +82,10 @@ type Queryable = Pick<pg.Pool, "query">;
 export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
   constructor(private readonly db: Queryable) {}
 
-  async fingerprints(): Promise<Map<string, IndexedFingerprint>> {
+    async fingerprints(documentId: string): Promise<Map<string, IndexedFingerprint>> {
     const { rows } = await this.db.query<{ id: string; content_hash: string; embedding_model: string }>(
-      "SELECT id, content_hash, embedding_model FROM knowledge_chunks",
+      "SELECT id, content_hash, embedding_model FROM knowledge_chunks WHERE document_id = $1",
+      [documentId],
     );
     return new Map(rows.map((r) => [r.id, { contentHash: r.content_hash, embeddingModel: r.embedding_model }]));
   }
@@ -111,12 +113,16 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
     );
   }
 
-  // Les chunks qui ont disparu des documents (section supprimée, document retiré) sortent de l'index.
-  async deleteAllExcept(ids: string[]): Promise<number> {
-    const { rowCount } = await this.db.query("DELETE FROM knowledge_chunks WHERE NOT (id = ANY($1::text[]))", [ids]);
+  // Les chunks qui ont disparu DE CE DOCUMENT (section supprimée) sortent de l'index.
+  // Avant la 5.1b : « supprime tout ce qui n'est pas dans la liste », sur TOUTE la table.
+  // Importer un seul document aurait effacé tous les autres.
+  async deleteDocumentChunksExcept(documentId: string, keepIds: string[]): Promise<number> {
+    const { rowCount } = await this.db.query(
+      "DELETE FROM knowledge_chunks WHERE document_id = $1 AND NOT (id = ANY($2::text[]))",
+      [documentId, keepIds],
+    );
     return rowCount ?? 0;
   }
-
     // 4.4b : UN chunk par son id, pour montrer l'extrait d'une source citée. MÊME filtre que les recherches :
   // un id deviné (autre tenant, document interne, document non fiable) donne « introuvable », jamais le texte.
   async findById(id: string, tenantId: string, audiences: Audience[]): Promise<KnowledgeChunk | null> {

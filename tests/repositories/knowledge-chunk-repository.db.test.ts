@@ -16,12 +16,32 @@ function vec(axis: number, noise = 0): number[] {
 }
 
 function stored(id: string, embedding: number[], overrides: Partial<KnowledgeChunk> = {}, model = "test-model"): StoredChunk {
+  const tenantId = overrides.tenantId ?? "factura";
   return {
-    chunk: { id, documentId: id.split("#")[0] ?? id, tenantId: "factura", audience: "public", trust: "trusted", title: "T", section: "S", text: id, ...overrides },
+    // 5.1b : un document s'appelle "tenant/nom" (contrainte de la table knowledge_documents)
+    chunk: { id, documentId: `${tenantId}/${id.split("#")[0] ?? id}`, tenantId, audience: "public", trust: "trusted", title: "T", section: "S", text: id, ...overrides },
     contentHash: `hash-${id}`,
     embeddingModel: model,
     embedding,
   };
+}
+
+// 5.1b : un chunk doit appartenir à un document existant (clé étrangère). Ces tests parlent de RECHERCHE :
+// ce repository de test crée d'abord, sans bruit, le document parent de chaque chunk.
+class TestChunkRepository extends PgKnowledgeChunkRepository {
+  constructor(private readonly client: pg.PoolClient) {
+    super(client);
+  }
+  override async upsert(rows: StoredChunk[]): Promise<void> {
+    for (const { chunk } of rows) {
+      await this.client.query(
+        `INSERT INTO knowledge_documents (id, tenant_id, filename, content_type, content, content_hash, status, uploaded_by, origin)
+        VALUES ($1, $2, 'test.md', 'text/markdown', '', 'h', 'indexed', 'test', 'repository') ON CONFLICT (id) DO NOTHING`,
+        [chunk.documentId, chunk.tenantId],
+      );
+    }
+    await super.upsert(rows);
+  }
 }
 
 describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", () => {
@@ -40,8 +60,8 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
   beforeEach(async () => {
     client = await pool.connect();
     await client.query("BEGIN");
-    await client.query("DELETE FROM knowledge_chunks"); // part d'une table vide… dans la transaction seulement
-    repo = new PgKnowledgeChunkRepository(client);
+    await client.query("DELETE FROM knowledge_documents"); // et leurs chunks (cascade)… dans la transaction seulement
+    repo = new TestChunkRepository(client);
   });
   afterEach(async () => {
     await client?.query("ROLLBACK");
@@ -56,7 +76,7 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
     expect(results.map((r) => r.chunk.id)).toEqual(["a#0", "c#0", "b#0"]);
     expect(results[0]?.score).toBeCloseTo(1); // même direction
     expect(results[2]?.score).toBeCloseTo(0); // perpendiculaire
-    expect(results[0]?.chunk).toMatchObject({ documentId: "a", tenantId: "factura", audience: "public" });
+    expect(results[0]?.chunk).toMatchObject({ documentId: "factura/a", tenantId: "factura", audience: "public" });
   });
 
   it("ne renvoie jamais un chunk d'un autre tenant, ni un chunk interne au public", async () => {
@@ -79,19 +99,36 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
     expect(results.map((r) => r.chunk.id)).toEqual(["actuel#0"]);
   });
 
-  it("met à jour un chunk existant au lieu de le dupliquer, et supprime ceux qui ont disparu", async () => {
-    await repo.upsert([stored("a#0", vec(0)), stored("b#0", vec(1))]);
+  it("met à jour un chunk existant au lieu de le dupliquer, et supprime ceux qui ont disparu DU DOCUMENT", async () => {
+    await repo.upsert([stored("a#0", vec(0)), stored("a#1", vec(1))]);
     await repo.upsert([{ ...stored("a#0", vec(0)), contentHash: "nouveau" }]);
 
-    expect((await repo.fingerprints()).get("a#0")?.contentHash).toBe("nouveau");
-    expect(await repo.deleteAllExcept(["a#0"])).toBe(1);
-    expect([...(await repo.fingerprints()).keys()]).toEqual(["a#0"]);
+    expect((await repo.fingerprints("factura/a")).get("a#0")?.contentHash).toBe("nouveau");
+    expect(await repo.deleteDocumentChunksExcept("factura/a", ["a#0"])).toBe(1);
+    expect([...(await repo.fingerprints("factura/a")).keys()]).toEqual(["a#0"]);
+  });
+
+  it("indexer un document ne touche JAMAIS les chunks des autres documents (5.1b)", async () => {
+    await repo.upsert([stored("a#0", vec(0)), stored("b#0", vec(1)), stored("b#1", vec(2))]);
+
+    expect(await repo.deleteDocumentChunksExcept("factura/a", [])).toBe(1); // a#0 seulement
+
+    expect([...(await repo.fingerprints("factura/b")).keys()].sort()).toEqual(["b#0", "b#1"]);
+  });
+
+  it("supprimer un document supprime ses chunks : pas de chunk orphelin dans les réponses (5.1b)", async () => {
+    await repo.upsert([stored("a#0", vec(0)), stored("b#0", vec(10))]);
+
+    await client.query("DELETE FROM knowledge_documents WHERE id = 'factura/a'");
+
+    const results = await repo.searchByVector(vec(0), "test-model", "factura", ["public"], 5);
+    expect(results.map((r) => r.chunk.id)).toEqual(["b#0"]);
   });
 
   it("refuse un vecteur qui n'a pas 1 536 dimensions", async () => {
     await expect(repo.upsert([stored("court#0", [1, 0, 0])])).rejects.toThrow(/1536/);
   });
-    it("recherche par mots : retrouve « prélèvement » pour « prélevé », avec ou sans accents", async () => {
+  it("recherche par mots : retrouve « prélèvement » pour « prélevé », avec ou sans accents", async () => {
     await repo.upsert([
       stored("cgv#4", vec(0), { text: "Erreur de facturation (double prélèvement) : remboursement sous 10 jours." }),
       stored("relances#1", vec(1), { text: "Les relances partent à 9 h." }),
@@ -125,7 +162,7 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
 
     expect(results.map((r) => r.chunk.id)).toEqual(["public#0"]);
   });
-    it("hybride : un chunk trouvé par les DEUX recherches passe devant ceux trouvés par une seule", async () => {
+  it("hybride : un chunk trouvé par les DEUX recherches passe devant ceux trouvés par une seule", async () => {
     await repo.upsert([
       stored("sens-seul#0", vec(0), { text: "Les relances partent à 9 h." }),               // proche en sens, aucun mot commun
       stored("mots-seuls#0", vec(10), { text: "Le remboursement est possible." }),         // mot commun, sens éloigné
@@ -176,7 +213,8 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
       tenantId: "factura", audiences: ["public", "internal"], k: 5,
     }))).toEqual(["cgv#0"]);
   });
-    it("findById : même filtre de sécurité que les recherches (tenant, audience, confiance) (4.4b)", async () => {
+
+  it("findById : même filtre de sécurité que les recherches (tenant, audience, confiance) (4.4b)", async () => {
     await repo.upsert([
       stored("pub#0", vec(0)),
       stored("int#0", vec(1), { audience: "internal" }),

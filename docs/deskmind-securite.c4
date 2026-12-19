@@ -108,8 +108,8 @@ views {
     autoLayout TopBottom
 
     sourcesTierces -> deskmind.kb 'forum : consigne cachée dans un commentaire HTML'
-    deskmind.backend.indexer -> deskmind.kb 'trust calculé depuis la SOURCE (forum → untrusted) ; HTML retiré'
-    deskmind.backend.indexer -> deskmind.db 'chunk stocké avec trust = untrusted'
+    deskmind.backend.kbImport -> deskmind.kb 'importe le dépôt, forum compris'
+    deskmind.worker.ingestionService -> deskmind.db 'trust calculé depuis la SOURCE (forum → untrusted) ; HTML retiré ; chunk stocké untrusted'
     client -> deskmind.front 'question : « erreurs 429 sur l’API ? »'
     deskmind.front -> deskmind.backend.rateLimit 'POST /ask + JWT : 1 point, 429 si la limite est atteinte (RT-20)'
     deskmind.backend.rateLimit -> deskmind.backend.askController 'requête acceptée'

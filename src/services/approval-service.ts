@@ -1,13 +1,22 @@
 import type { AuthContext } from "../auth/auth-context.js";
-import { ConflictError, ForbiddenError, NotFoundError } from "../errors.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors.js";
 import type { Logger } from "../observability/logger.js";
-import { canApprove, type ApprovalDenial } from "../policies/approval.js";
+import { approvalScope, canApprove, type ApprovalDenial } from "../policies/approval.js";
 import type { ApprovalRequestRepository } from "../repositories/approval-request-repository.js";
-import type { ApprovalRequest, ApprovalStatus } from "../types/approval.js";
+import type { ApprovalListFilter, ApprovalRequest } from "../types/approval.js";
+import { decodeCursor, encodeCursor, type Page, type PageDirection } from "../types/page.js";
 
 // Une demande + « l'utilisateur connecté peut-il la trancher ? ». Le front affiche les boutons selon ce champ,
 // mais c'est decide() qui fait foi : un bouton caché n'est pas une sécurité.
 export type ApprovalView = ApprovalRequest & { canDecide: boolean };
+
+// 5.2d-2 : une page de demandes + le compteur de l'onglet (« 3 à trancher », sur TOUT le tenant, pas sur la page).
+export interface ListApprovalsQuery extends ApprovalListFilter {
+  limit: number;
+  cursor?: { value: string; direction: PageDirection };
+}
+
+export type ApprovalListPage = Page<ApprovalView> & { total: number; offset: number; counts: { toDecide: number } };
 
 const DENIAL_MESSAGES: Record<ApprovalDenial, string> = {
   not_in_chain: "Votre rôle ne permet pas de valider des remboursements",
@@ -21,9 +30,25 @@ export class ApprovalService {
     private readonly logger: Logger,
   ) {}
 
-  async list(auth: AuthContext, filter: { status?: ApprovalStatus; ticketId?: string } = {}): Promise<ApprovalView[]> {
-    const requests = await this.approvals.list(auth.tenantId, filter); // le tenant vient du JETON
-    return requests.map((r) => this.view(auth, r));
+  async list(auth: AuthContext, query: ListApprovalsQuery): Promise<ApprovalListPage> {
+    const key = query.cursor ? decodeCursor(query.cursor.value) : null;
+    if (query.cursor && !key) throw new ValidationError("curseur de pagination invalide");
+    const cursor = query.cursor && key ? { key, direction: query.cursor.direction } : null;
+    const filter = { ...(query.status && { status: query.status }), ...(query.ticketId && { ticketId: query.ticketId }) };
+
+    // Le tenant vient du JETON. Les deux lectures sont indépendantes : en parallèle.
+    const [page, toDecide] = await Promise.all([
+      this.approvals.listPage(auth.tenantId, { limit: query.limit, cursor, ...filter }),
+      this.approvals.countDecidable(auth.tenantId, approvalScope(auth)),
+    ]);
+    return {
+      items: page.items.map((r) => this.view(auth, r)),
+      nextCursor: page.nextKey ? encodeCursor(page.nextKey) : null,
+      prevCursor: page.prevKey ? encodeCursor(page.prevKey) : null,
+      total: page.total,
+      offset: page.offset,
+      counts: { toDecide },
+    };
   }
 
   async get(auth: AuthContext, id: string): Promise<ApprovalView> {

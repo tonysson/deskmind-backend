@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canApprove, requiredApprovalLevel } from "../../src/policies/approval.js";
+import { approvalScope, canApprove, requiredApprovalLevel } from "../../src/policies/approval.js";
 
 describe("requiredApprovalLevel", () => {
   it.each([
@@ -50,4 +50,27 @@ describe("canApprove", () => {
   it("jusqu'à 100 €, l'agent valide seul sa propre demande", () => {
     expect(canApprove({ userId: "agent-1", role: "agent" }, { level: "agent", requestedBy: "agent-1" })).toEqual({ allowed: true });
   });
+});
+
+describe("approvalScope", () => {
+  // La règle existe en deux formes (une demande / une liste en SQL) : elles ne doivent JAMAIS diverger.
+  // On essaie toutes les combinaisons rôle × niveau × « c'est ma demande ou pas ».
+  const roles = ["agent", "team_lead", "head_of_support", "admin"] as const;
+  const levels = ["agent", "team_lead", "head_of_support"] as const;
+
+  for (const role of roles) {
+    for (const level of levels) {
+      for (const own of [true, false]) {
+        it(`${role} / ${level} / ${own ? "sa demande" : "demande d'un autre"} : même verdict que canApprove`, () => {
+          const approver = { userId: "u-1", role };
+          const requestedBy = own ? "u-1" : "u-2";
+          const scope = approvalScope(approver);
+          const inScope =
+            scope.levels.includes(level) && (scope.selfApprovalLevels.includes(level) || requestedBy !== scope.userId);
+
+          expect(inScope).toBe(canApprove(approver, { level, requestedBy }).allowed);
+        });
+      }
+    }
+  }
 });

@@ -19,15 +19,20 @@ export function contentHash(chunk: KnowledgeChunk): string {
   return createHash("sha256").update(JSON.stringify(stored)).digest("hex");
 }
 
-// Met l'index en base à jour. On ne paie les embeddings QUE pour les chunks nouveaux ou modifiés.
-// Relancer l'indexation ne change rien si les documents n'ont pas bougé : l'opération est idempotente.
-export async function indexKnowledgeBase(
+// 5.1b : met à jour l'index d'UN document (avant : de toute la base d'un coup).
+// On ne paie les embeddings QUE pour les chunks nouveaux ou modifiés de ce document.
+// Idempotent : relancé deux fois (une tâche peut tourner deux fois), le 2e passage ne coûte rien et ne change rien.
+export async function indexDocumentChunks(
+  documentId: string,
   chunks: KnowledgeChunk[],
   repository: KnowledgeChunkRepository,
   embeddings: EmbeddingProvider,
   batchSize = 100,
 ): Promise<IndexReport> {
-  const existing = await repository.fingerprints();
+  const foreign = chunks.find((c) => c.documentId !== documentId);
+  if (foreign) throw new Error(`Le chunk ${foreign.id} n'appartient pas au document ${documentId}`);
+
+  const existing = await repository.fingerprints(documentId);
 
   const toEmbed = chunks
     .map((chunk) => ({ chunk, hash: contentHash(chunk), before: existing.get(chunk.id) }))
@@ -46,7 +51,7 @@ export async function indexKnowledgeBase(
     );
   }
 
-  const deleted = await repository.deleteAllExcept(chunks.map((c) => c.id));
+  const deleted = await repository.deleteDocumentChunksExcept(documentId, chunks.map((c) => c.id));
   const added = toEmbed.filter(({ before }) => before === undefined).length;
   return { added, updated: toEmbed.length - added, unchanged: chunks.length - toEmbed.length, deleted };
 }

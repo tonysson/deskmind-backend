@@ -1,4 +1,6 @@
 import type { Request, Response } from "express";
+import { z } from "zod";
+import { ValidationError } from "../errors.js";
 import { sendSse, startSse } from "../http/sse.js";
 import { LlmError } from "../llm/llm-error.js";
 import { authOf } from "../middlewares/authenticate.js";
@@ -12,10 +14,19 @@ export interface TicketControllerDeps {
   ticketSummaryStreamService: TicketSummaryStreamService;
 }
 
+// 5.2d-3 : ?limit=20&after=… — borné, comme toutes les listes.
+const listQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+  after: z.string().max(500).optional(),
+});
+
 export function createTicketController(deps: TicketControllerDeps) {
   return {
-    list: async (_req: Request, res: Response) => {
-      res.json(await deps.ticketService.list(authOf(res).tenantId));
+    list: async (req: Request, res: Response) => {
+      const parsed = listQuery.safeParse(req.query);
+      if (!parsed.success) throw new ValidationError("paramètres de liste invalides (limit 1-100)");
+      const { limit, after } = parsed.data;
+      res.json(await deps.ticketService.list(authOf(res).tenantId, { limit, ...(after && { after }) }));
     },
     get: async (req: Request<{ id: string }>, res: Response) => {
       res.json(await deps.ticketService.get(authOf(res).tenantId, req.params.id));

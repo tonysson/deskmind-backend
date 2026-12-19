@@ -1,0 +1,195 @@
+// DeskMind : l'import et l'indexation des documents (leçon 5, étape 5.1). Complète le modèle de deskmind-rag.c4.
+// Idée centrale : l'API ACCEPTE (202, quelques ms) ; un AUTRE processus, le worker, fait le travail lent (embeddings),
+// avec des réessais. Le document est la SOURCE (knowledge_documents), les chunks un DÉRIVÉ recalculable.
+
+model {
+
+  kbAdmin = actor 'Admin de la base de connaissances' {
+    description 'Admin d’UN tenant (rôle et tenant dans son jeton). Importe, publie, supprime les documents de son tenant. Ne publie jamais son propre import (4 yeux).'
+  }
+
+  extend deskmind.backend {
+
+    docController = component 'knowledge-document-controller' {
+      technology 'routes /knowledge/documents, multer (mémoire, 2 Mo)'
+      description 'POST (multipart) → 202 mis en file ou 200 déjà identique ; GET liste et détail ; POST :id/publish ; DELETE. Les erreurs de réception deviennent 413 / 400.'
+    }
+    docService = component 'KnowledgeDocumentService' {
+      technology 'services/knowledge-document-service.ts'
+      description 'Vérifications RAPIDES pendant la requête : droits, extension, en-tête, tenant du JETON (jamais celui du fichier). Puis enregistre et met en file. Journal d’audit des publications.'
+    }
+    knowledgeAdminPolicy = component 'knowledge-admin' {
+      technology 'policies/knowledge-admin.ts (fonction pure)'
+      description 'Qui gère la base (admin) ; canPublish : jamais celui qui a importé la version actuelle (self_publication).'
+    }
+    documentRepository = component 'KnowledgeDocumentRepository' {
+      technology 'SQL explicite (pg)'
+      description 'save : ne remet en file que si l’empreinte du fichier change, et efface alors la publication. Changements de statut conditionnés à l’empreinte. publish : toutes les conditions dans UN UPDATE (atomique).'
+    }
+    indexingQueue = component 'PgBossIndexingQueue' {
+      technology 'jobs/indexing-queue.ts (producteur)'
+      description 'enqueue(documentId) : la tâche ne porte que l’id, donc le worker lit toujours la DERNIÈRE version en base.'
+    }
+    kbImport = component 'kb:import' {
+      technology 'scripts/kb-import.ts (CI, dépôt Git)'
+      description 'Importe data/kb avec origin = repository (relu en revue de code, donc fiable selon sa source). Indexe lui-même (CI) ou dépose des tâches (--async).'
+    }
+  }
+
+  extend deskmind {
+
+    worker = container 'Worker d’indexation' {
+      technology 'Node, pg-boss : même code et même image que l’API, autre commande (npm run worker)'
+      description 'Prend les tâches, 4 documents en parallèle. Arrêt propre sur SIGTERM (finit la tâche en cours). Lancé et relancé par la plateforme en production.'
+
+      jobRunner = component 'startIndexingWorker' {
+        technology 'jobs/indexing-queue.ts (consommateur)'
+        description 'Une tentative = runIndexJob. Se termine → tâche finie (réussie OU rejetée). Lance une erreur → pg-boss réessaiera. isLastAttempt = retryCount ≥ retryLimit.'
+      }
+      ingestionService = component 'KnowledgeIngestionService' {
+        technology 'services/knowledge-ingestion-service.ts'
+        description 'Octets → document vérifié → chunks → embeddings → statut. Trie les erreurs : définitive (en-tête, clé, crédit) → failed tout de suite ; passagère (429, 5xx, réseau) → réessai. Logue tokens et coût PAR document.'
+      }
+      chunker = component 'parse + chunkDocument' {
+        technology 'knowledge/ (mdast + GFM)'
+        description 'En-tête vérifié (zod), trust calculé depuis la source ; upload non publié → untrusted. Découpe par titres, blocs entiers, ≤ 1 200 caractères, HTML retiré.'
+      }
+      indexChunks = component 'indexDocumentChunks' {
+        technology 'knowledge/index-document-chunks.ts'
+        description 'Pour UN document : compare les empreintes, n’embedde que les chunks nouveaux ou modifiés, supprime ceux qui ont disparu. Idempotent : rejoué, il ne coûte rien.'
+      }
+    }
+
+    queue = database 'File pg-boss' {
+      technology 'même PostgreSQL, schéma pgboss (table job)'
+      description 'Une tâche = une ligne : created → active → completed | retry → failed. Politique stately : au plus une tâche en attente et une en cours par document. Survit aux redémarrages.'
+    }
+  }
+
+  // Relations de l'import par le web
+  kbAdmin -> deskmind.front 'glisse un fichier .md (écran d’admin, 5.2)'
+  deskmind.front -> deskmind.backend.authenticate 'POST /knowledge/documents + JWT' {
+    technology 'HTTPS, multipart'
+  }
+  deskmind.backend.authenticate -> docController 'identité prouvée (tenant, rôle)'
+  docController -> docService 'fichier (Buffer) + identité'
+  docService -> knowledgeAdminPolicy 'admin ? 4 yeux ?'
+  docService -> documentRepository 'save (origin upload), publish, delete'
+  documentRepository -> deskmind.db 'knowledge_documents' {
+    technology 'SQL'
+  }
+  docService -> indexingQueue 'enqueue(documentId)'
+  indexingQueue -> queue 'INSERT d’une tâche (singletonKey = documentId)' {
+    technology 'SQL'
+  }
+
+  // Relations de l'import depuis Git
+  kbImport -> deskmind.kb 'lit les fichiers Markdown'
+  kbImport -> documentRepository 'save (origin repository)'
+  kbImport -> ingestionService 'indexe directement (sans --async)'
+  kbImport -> indexingQueue 'ou dépose des tâches (--async)'
+
+  // Relations du worker
+  jobRunner -> queue 'prend une tâche (FOR UPDATE SKIP LOCKED), réessais avec backoff' {
+    technology 'SQL'
+  }
+  jobRunner -> ingestionService 'indexDocument(id, isLastAttempt)'
+  ingestionService -> documentRepository 'findById, markProcessing / Indexed / Failed'
+  ingestionService -> chunker 'octets du fichier'
+  ingestionService -> indexChunks 'chunks du document'
+  indexChunks -> deskmind.backend.chunkRepository 'fingerprints(doc), upsert, deleteDocumentChunksExcept'
+  indexChunks -> deskmind.backend.embeddingProvider 'embedPassages (chunks modifiés seulement), un compteur par document'
+}
+
+views {
+
+  view ingestion {
+    title 'Import et indexation : qui fait quoi'
+    description 'L’API accepte et met en file ; le worker indexe. Deux entrées : l’écran d’admin et le dépôt Git.'
+    include kbAdmin, deskmind.front, deskmind.backend.authenticate
+    include docController, docService, knowledgeAdminPolicy, documentRepository, indexingQueue, kbImport
+    include deskmind.worker, jobRunner, ingestionService, chunker, indexChunks
+    include deskmind.backend.chunkRepository, deskmind.backend.embeddingProvider
+    include deskmind.kb, queue, deskmind.db, openaiEmbeddings
+  }
+
+  dynamic view importWeb {
+    title 'Importer un document par le web'
+    description 'La requête répond en quelques millisecondes : le travail lent se fait ailleurs, avec des réessais.'
+
+    kbAdmin -> deskmind.front 'dépose guide-exports-comptables.md'
+    deskmind.front -> deskmind.backend.authenticate 'POST /knowledge/documents (multipart) + JWT admin-1'
+    deskmind.backend.authenticate -> docController 'tenant = factura, rôle = admin'
+    docController -> docService 'submit(identité, fichier)'
+    docService -> knowledgeAdminPolicy 'admin ? oui'
+    docService -> docService 'extension .md, en-tête valide, tenant du fichier = tenant du jeton'
+    docService -> documentRepository 'save : origin upload, status queued'
+    docService -> indexingQueue 'enqueue(factura/guide-exports-comptables)'
+    indexingQueue -> queue 'une ligne : created'
+    docController -> deskmind.front '202 Accepted (35 ms) : publication pending_review'
+    jobRunner -> queue 'prend la tâche : active'
+    jobRunner -> ingestionService 'indexDocument(id, isLastAttempt = false)'
+    ingestionService -> documentRepository 'markProcessing(id, empreinte)'
+    ingestionService -> chunker 'en-tête, découpe : upload non publié → trust = untrusted'
+    ingestionService -> indexChunks '1 chunk'
+    indexChunks -> deskmind.backend.embeddingProvider 'embedPassages'
+    deskmind.backend.embeddingProvider -> openaiEmbeddings 'texte du chunk'
+    indexChunks -> deskmind.backend.chunkRepository 'upsert : le modèle ne le lira PAS (untrusted)'
+    ingestionService -> documentRepository 'markIndexed(id, empreinte, 1 chunk)'
+    jobRunner -> queue 'completed'
+  }
+
+  dynamic view publication {
+    title 'Publier un document (4 yeux)'
+    description 'Un AUTRE admin rend le document fiable ; le worker le réindexe avec trust = trusted.'
+
+    kbAdmin -> deskmind.front 'admin-1 clique « Publier » sur son propre import'
+    deskmind.front -> docController 'POST /knowledge/documents/:id/publish'
+    docController -> docService 'publish(admin-1, id)'
+    docService -> knowledgeAdminPolicy 'canPublish : self_publication → 403'
+    kbAdmin -> deskmind.front 'admin-2 clique « Publier »'
+    deskmind.front -> docController 'POST /knowledge/documents/:id/publish'
+    docController -> docService 'publish(admin-2, id)'
+    docService -> knowledgeAdminPolicy 'canPublish : autorisé'
+    docService -> documentRepository 'UPDATE … WHERE indexé, pas publié, même empreinte, auteur ≠ admin-2'
+    documentRepository -> deskmind.db 'CHECK four_eyes : le filet de la base'
+    docService -> indexingQueue 'enqueue(id) : réindexer'
+    docController -> deskmind.front '200 : publication published'
+    jobRunner -> ingestionService 'indexDocument(id)'
+    ingestionService -> chunker 'publié → trust = trusted'
+    ingestionService -> indexChunks 'mêmes chunks, empreinte changée (le trust en fait partie)'
+    indexChunks -> deskmind.backend.chunkRepository 'upsert : le modèle peut maintenant le lire'
+  }
+
+  dynamic view modification {
+    title 'Réimporter un document modifié'
+    description 'On ne paie que ce qui a changé. Et un nouveau contenu doit être relu à nouveau.'
+
+    kbImport -> deskmind.kb 'plans-et-tarifs.md : une phrase modifiée'
+    kbImport -> documentRepository 'save : empreinte du FICHIER différente → queued (publication effacée)'
+    kbImport -> indexingQueue 'enqueue (--async), 0,0 s'
+    jobRunner -> ingestionService 'indexDocument(factura/plans-et-tarifs)'
+    ingestionService -> chunker '7 chunks'
+    ingestionService -> indexChunks '7 chunks'
+    indexChunks -> deskmind.backend.chunkRepository 'fingerprints(document) : 6 empreintes identiques, 1 différente'
+    indexChunks -> deskmind.backend.embeddingProvider '1 seul texte → 63 tokens, 0,0000013 $'
+    indexChunks -> deskmind.backend.chunkRepository 'upsert(1 chunk), aucun supprimé'
+    ingestionService -> documentRepository 'markIndexed : kb.document.indexed { updated: 1, unchanged: 6, tokens: 63 }'
+  }
+
+  dynamic view pannes {
+    title 'Quand ça casse'
+    description 'Passagère : la file réessaie. Définitive : échec tout de suite, message pour l’admin. Worker tué : la tâche revient seule.'
+
+    jobRunner -> queue 'tentative 1'
+    jobRunner -> ingestionService 'indexDocument'
+    ingestionService -> deskmind.backend.embeddingProvider '429 rate_limited ou 5xx → EmbeddingError retryable'
+    jobRunner -> queue 'erreur relancée → retry, start_after = +5 à 10 s (backoff + hasard)'
+    jobRunner -> queue 'tentatives 2 … 5 ; à la 5e (isLastAttempt), le service écrit failed'
+    ingestionService -> deskmind.backend.embeddingProvider '401 clé refusée ou 429 insufficient_quota → définitive'
+    ingestionService -> documentRepository 'failed TOUT DE SUITE : « problème de configuration du serveur »'
+    jobRunner -> queue 'pas d’erreur relancée → completed, aucun réessai inutile'
+    jobRunner -> queue 'worker tué en pleine tâche : la ligne reste active…'
+    queue -> jobRunner '… expire au bout de 5 min → retry → reprise par un autre worker (idempotent)'
+  }
+}

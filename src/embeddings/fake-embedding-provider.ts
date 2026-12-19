@@ -1,7 +1,7 @@
-import type { EmbeddingProvider } from "./embedding-provider.js";
+import type { EmbeddingUsage, MeteredEmbeddingProvider } from "./embedding-provider.js";
 
 // Pour les tests : on décide à la main du vecteur de chaque texte. Rapide, déterministe, sans modèle.
-export class FakeEmbeddingProvider implements EmbeddingProvider {
+export class FakeEmbeddingProvider implements MeteredEmbeddingProvider {
   readonly model = "fake";
   readonly calls: string[][] = []; // espion : ce qui a été encodé
 
@@ -9,6 +9,11 @@ export class FakeEmbeddingProvider implements EmbeddingProvider {
     private readonly vectors: Record<string, number[]>,
     readonly dimensions = 3,
   ) {}
+
+  // Un « token » par tranche de 4 caractères : une ESTIMATION, suffisante pour tester qu'on compte (ou pas).
+  get usage(): EmbeddingUsage {
+    return { tokens: this.calls.flat().reduce((sum, text) => sum + Math.ceil(text.length / 4), 0), costUsd: 0 };
+  }
 
   async embedQueries(texts: string[]): Promise<number[][]> {
     return this.lookup(texts);

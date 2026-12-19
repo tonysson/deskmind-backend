@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { PgBoss } from "pg-boss";
 import { computeRefundTool } from "./agent/tools/compute-refund.js";
 import { getCustomerAccountTool } from "./agent/tools/get-customer-account.js";
 import { getInvoicesTool } from "./agent/tools/get-invoices.js";
@@ -13,12 +14,15 @@ import { appName } from "./config.js";
 import { seedTickets } from "./data/seed-tickets.js";
 import { createPool, databaseUrlFromEnv } from "./db/pool.js";
 import { OpenAiEmbeddingProvider } from "./embeddings/openai-embedding-provider.js";
+import { PgBossIndexingQueue } from "./jobs/indexing-queue.js";
 import { createLlm } from "./llm/create-llm-provider.js";
 import { postgresRateLimiters, rateLimitConfigFromEnv } from "./middlewares/rate-limit.js";
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
 import { PgApprovalRequestRepository } from "./repositories/approval-request-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
+import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
+import { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import { InMemoryTicketRepository } from "./repositories/ticket-repository.js";
 import { HybridRetriever } from "./retrieval/hybrid-retriever.js";
@@ -46,6 +50,16 @@ const chunks = new PgKnowledgeChunkRepository(pool); // UN repository : la reche
 const retriever = new HybridRetriever(chunks, new OpenAiEmbeddingProvider(new OpenAI()));
 const knowledgeSourceService = new KnowledgeSourceService(chunks);
 const askService = new AskService(retriever, llm, streamer);
+
+// 5.1d-2 : l'import de documents. L'API est un PRODUCTEUR : elle dépose les tâches, le worker (autre processus) les traite.
+const boss = new PgBoss({ connectionString: databaseUrlFromEnv(), max: 2 });
+boss.on("error", (err) => logger.error({ event: "pgboss.error", err }, "erreur pg-boss"));
+await boss.start();
+const knowledgeDocumentService = new KnowledgeDocumentService(
+  new PgKnowledgeDocumentRepository(pool),
+  await PgBossIndexingQueue.create(boss),
+  logger,
+);
 
 // Agent : les clients des systèmes métier, les outils derrière le registre, puis la boucle.
 const crm = await JsonFileCrmClient.load("data/crm/customers.json");
@@ -85,6 +99,7 @@ const server = createApp({
   askService,
   agentService,
   knowledgeSourceService,
+  knowledgeDocumentService,
   tokenVerifier,
   logger,
   corsOrigins,
@@ -102,7 +117,10 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, () => {
     logger.info({ signal }, "arrêt demandé");
     server.close(() => {
-      void pool.end().then(() => process.exit(0));
+      void boss
+        .stop({ graceful: false }) // l'API ne traite aucune tâche : rien à attendre
+        .then(() => pool.end())
+        .then(() => process.exit(0));
     });
   });
 }

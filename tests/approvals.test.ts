@@ -12,7 +12,7 @@ import { TicketSummaryService } from "../src/services/ticket-summary-service.js"
 import { TicketSummaryStreamService } from "../src/services/ticket-summary-stream-service.js";
 import type { NewApprovalRequest } from "../src/types/approval.js";
 import { unusedAgentService } from "./helpers/agent.js";
-import { InMemoryApprovalRequestRepository } from "../src/repositories/approval-request-repository.js";
+import { InMemoryApprovalRequestRepository } from "./helpers/approvals.js";
 import { unusedAskService } from "./helpers/ask.js";
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";
@@ -66,13 +66,36 @@ describe("GET /approvals", () => {
     const asLead = await request(app).get("/approvals?status=pending").set(await as("lead-1", "team_lead"));
 
     expect(asAgent.status).toBe(200);
-    expect(asAgent.body).toMatchObject([{ id, amountTtcCents: 10680, canDecide: false }]);
-    expect(asLead.body).toMatchObject([{ id, canDecide: true }]);
+    expect(asAgent.body).toMatchObject({ items: [{ id, amountTtcCents: 10680, canDecide: false }], counts: { toDecide: 0 } });
+    expect(asLead.body).toMatchObject({ items: [{ id, canDecide: true }], counts: { toDecide: 1 } });
   });
 
   it("un autre tenant ne voit rien", async () => {
     const res = await request(app).get("/approvals").set(await as("lead-9", "team_lead", "acme"));
-    expect(res.body).toEqual([]);
+    expect(res.body).toMatchObject({ items: [], total: 0, counts: { toDecide: 0 } });
+  });
+
+  it("5.2d-2 : pagine la file (les plus anciennes d'abord), dans les deux sens", async () => {
+    for (let i = 1; i <= 4; i++) await approvals.create({ ...ag01, invoiceId: `INV-P-${i}` }); // 5 demandes en tout
+    const lead = await as("lead-1", "team_lead");
+
+    const p1 = await request(app).get("/approvals?status=pending&limit=2").set(lead);
+    expect(p1.status).toBe(200);
+    expect(p1.body).toMatchObject({ total: 5, offset: 0, prevCursor: null, counts: { toDecide: 5 } });
+    expect(p1.body.items.map((a: { id: string }) => a.id)).toEqual([id, approvals.saved[1]?.id]);
+
+    const p2 = await request(app).get(`/approvals?status=pending&limit=2&after=${p1.body.nextCursor}`).set(lead);
+    expect(p2.body).toMatchObject({ offset: 2, total: 5 });
+
+    const back = await request(app).get(`/approvals?status=pending&limit=2&before=${p2.body.prevCursor}`).set(lead);
+    expect(back.body.items).toEqual(p1.body.items);
+    expect(back.body.prevCursor).toBeNull();
+  });
+
+  it("5.2d-2 : refuse after + before ensemble, et un curseur abîmé (400)", async () => {
+    const lead = await as("lead-1", "team_lead");
+    expect((await request(app).get("/approvals?after=a&before=b").set(lead)).status).toBe(400);
+    expect((await request(app).get("/approvals?after=pas-un-curseur").set(lead)).status).toBe(400);
   });
 
   it("refuse un filtre de statut inconnu (400)", async () => {

@@ -5,16 +5,16 @@ import tseslint from "typescript-eslint";
 const httpOnly = ["express", "**/controllers/**", "**/routes/**", "**/middlewares/**", "**/app.js"];
 
 export default defineConfig(
-  { ignores: ["node_modules/**"] },
+  { ignores: ["node_modules/**",".github/modernize/**"] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {
     rules: {
-      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_", ignoreRestSiblings: true }],
     },
   },
   {
-    files: ["src/services/**/*.ts","src/agent/**/*.ts", "src/clients/**/*.ts"],
+    files: ["src/services/**/*.ts","src/agent/**/*.ts", "src/clients/**/*.ts", "src/jobs/**/*.ts"],
     rules: {
       "no-restricted-imports": ["error", {
         patterns: [{ group: httpOnly, message:  "Un service, un outil ou un client ne connaît pas le HTTP." }],

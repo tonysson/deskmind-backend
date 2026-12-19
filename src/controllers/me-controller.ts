@@ -1,0 +1,22 @@
+import type { Request, Response } from "express";
+import { authOf } from "../middlewares/authenticate.js";
+import { canManageKnowledge } from "../policies/knowledge-admin.js";
+
+// 5.2a : « qui suis-je, et qu'est-ce que j'ai le droit de faire ? », vu par le SERVEUR.
+// Le front s'en sert pour afficher ou cacher un onglet. Ce n'est PAS une protection :
+// chaque route revérifie le rôle. C'est la même idée que canDecide (3.5) et canPublish (5.1d-2).
+export function createMeController() {
+  return {
+    get: (_req: Request, res: Response) => {
+      const auth = authOf(res);
+      res.json({
+        userId: auth.userId,
+        tenantId: auth.tenantId,
+        role: auth.role,
+        permissions: {
+          manageKnowledge: canManageKnowledge(auth), // l'onglet « Base de connaissances »
+        },
+      });
+    },
+  };
+}

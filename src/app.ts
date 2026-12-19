@@ -5,6 +5,7 @@ import { createAgentController } from "./controllers/agent-controller.js";
 import { createApprovalController } from "./controllers/approval-controller.js";
 import { createAskController } from "./controllers/ask-controller.js";
 import { createKnowledgeController } from "./controllers/knowledge-controller.js";
+import { createKnowledgeDocumentController } from "./controllers/knowledge-document-controller.js";
 import { createTicketController } from "./controllers/ticket-controller.js";
 import { authenticate } from "./middlewares/authenticate.js";
 import { errorHandler } from "./middlewares/error-handler.js";
@@ -13,15 +14,19 @@ import { requestContext } from "./middlewares/request-context.js";
 import type { Logger } from "./observability/logger.js";
 import { approvalRoutes } from "./routes/approval-routes.js";
 import { askRoutes } from "./routes/ask-routes.js";
+import { knowledgeDocumentRoutes } from "./routes/knowledge-document-routes.js";
 import { knowledgeRoutes } from "./routes/knowledge-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { AgentService } from "./services/agent-service.js";
 import type { ApprovalService } from "./services/approval-service.js";
 import type { AskService } from "./services/ask-service.js";
+import type { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import type { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import type { TicketService } from "./services/ticket-service.js";
 import type { TicketSummaryService } from "./services/ticket-summary-service.js";
 import type { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
+import { createMeController } from "./controllers/me-controller.js";
+import { meRoutes } from "./routes/me-routes.js";
 
 export interface AppDeps {
   ticketService: TicketService;
@@ -37,6 +42,8 @@ export interface AppDeps {
   rateLimiters?: RateLimiters;
   // 4.4b : l'extrait d'une source citée. Optionnel : absent, la route n'existe pas (les tests des autres routes n'en ont pas besoin).
   knowledgeSourceService?: KnowledgeSourceService;
+  // 5.1d-2 : l'import de documents par les admins. Optionnel, pour la même raison.
+  knowledgeDocumentService?: KnowledgeDocumentService;
 }
 
 export function createApp(deps: AppDeps) {
@@ -59,6 +66,8 @@ export function createApp(deps: AppDeps) {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
+    // 5.2a : l'utilisateur du jeton et ses droits (pour l'affichage du front).
+  app.use("/me", authenticate(deps.tokenVerifier), meRoutes(createMeController()));
   app.use(
     "/tickets",
     authenticate(deps.tokenVerifier),
@@ -66,6 +75,15 @@ export function createApp(deps: AppDeps) {
   );
   app.use("/ask", authenticate(deps.tokenVerifier), askRoutes(createAskController(deps), limit));
   app.use("/approvals", authenticate(deps.tokenVerifier), approvalRoutes(createApprovalController(deps)));
+  // 5.1d-2 : monté AVANT /knowledge (plus précis d'abord, même si les chemins ne se recouvrent pas).
+  if (deps.knowledgeDocumentService) {
+    const knowledgeDocumentService = deps.knowledgeDocumentService;
+    app.use(
+      "/knowledge/documents",
+      authenticate(deps.tokenVerifier),
+      knowledgeDocumentRoutes(createKnowledgeDocumentController({ knowledgeDocumentService }), limit),
+    );
+  }
   if (deps.knowledgeSourceService) {
     const knowledgeSourceService = deps.knowledgeSourceService;
     app.use("/knowledge", authenticate(deps.tokenVerifier), knowledgeRoutes(createKnowledgeController({ knowledgeSourceService })));

@@ -1,4 +1,4 @@
-// DeskMind : le socle et la recherche RAG (leçon 2). L'agent est dans deskmind-agent.c4,
+// DeskMind : le socle et la recherche RAG (leçon 2). L'import et l'indexation sont dans deskmind-ingestion.c4 (leçon 5), l'agent dans deskmind-agent.c4,
 // le tool calling expliqué de façon abstraite dans tool-calling.c4. Les trois fichiers forment UN modèle.
 // Aperçu : npx likec4 start docs   ·   Vérification : npx likec4 validate docs
 
@@ -65,26 +65,22 @@ model {
       }
       chunkRepository = component 'KnowledgeChunkRepository' {
         technology 'pg (node-postgres)'
-        description 'Tout le SQL des chunks : upsert, suppression, recherche par vecteur, plein texte et hybride'
+        description 'Tout le SQL des chunks : upsert et suppression PAR DOCUMENT (5.1b), recherche par vecteur, plein texte et hybride (tenant + audience + trust)'
       }
       llmProvider = component 'LlmStreamProvider' {
         technology 'Anthropic SDK, streaming'
         description 'Envoie le prompt au LLM et renvoie la réponse mot par mot (leçon 1)'
       }
-      indexer = component 'indexKnowledgeBase' {
-        technology 'npm run kb:index'
-        description 'Découpe les documents, ne recalcule que les chunks modifiés (empreinte sha256)'
-      }
     }
 
-    kb = database 'Base de connaissances' {
-      technology 'fichiers Markdown (data/kb)'
-      description 'Documents des clients, avec en-tête tenant et audience'
+    kb = database 'Dépôt Git : data/kb' {
+      technology 'fichiers Markdown versionnés'
+      description 'La documentation relue en revue de code, avec en-tête tenant, audience et source. Importée par kb:import (voir deskmind-ingestion.c4).'
     }
 
     db = database 'PostgreSQL + pgvector' {
       technology 'PostgreSQL 17, pgvector 0.8'
-      description 'Table knowledge_chunks : texte, métadonnées, empreinte, vecteur (pgvector) et racines sans accents (tsvector, GIN)'
+      description 'knowledge_documents (le fichier, son statut, sa publication) → knowledge_chunks (texte, empreinte, vecteur pgvector, tsvector), reliés par clé étrangère ON DELETE CASCADE'
     }
   }
 
@@ -122,14 +118,6 @@ model {
   askController -> front 'flux SSE (le done fait foi)' {
     technology 'SSE'
   }
-
-  // Relations de l'indexation
-  indexer -> kb 'lit et découpe les documents'
-  indexer -> embeddingProvider 'embedPassages (chunks modifiés seulement)'
-  indexer -> chunkRepository 'fingerprints, upsert, deleteAllExcept'
-  chunkRepository -> db 'INSERT … ON CONFLICT' {
-    technology 'SQL'
-  }
 }
 
 views {
@@ -138,13 +126,13 @@ views {
     title 'Vue d’ensemble'
     description 'DeskMind, ses utilisateurs, les services d’IA et les systèmes métier'
     // Liste explicite : tool-calling.c4 fait partie du même modèle, mais n’a rien à faire ici.
-    include client, teamLead, deskmind, openaiEmbeddings, llm, crm, billing
+    include client, teamLead, kbAdmin, deskmind, openaiEmbeddings, llm, crm, billing
   }
 
   view backend of backend {
     title 'Backend : les composants du RAG'
-    include client, front, authenticate, askController, askService, retriever, embeddingProvider, chunkRepository, llmProvider, indexer
-    include kb, db, openaiEmbeddings, llm
+    include client, front, authenticate, askController, askService, retriever, embeddingProvider, chunkRepository, llmProvider
+    include db, openaiEmbeddings, llm
     style element.tag = #aVenir {
       border dashed
     }
@@ -173,18 +161,5 @@ views {
     askService -> askController 'text_delta… puis done (citations vérifiées)'
     askController -> front 'SSE : status writing, text_delta…, done'
     front -> client 'affiche la réponse et les liens'
-  }
-
-  dynamic view indexation {
-    title 'Indexation (npm run kb:index)'
-    description 'Idempotente : relancée sans changement, elle ne coûte rien'
-
-    indexer -> kb 'charge et découpe les documents'
-    indexer -> chunkRepository 'fingerprints() : empreintes déjà en base'
-    chunkRepository -> db 'SELECT id, content_hash, embedding_model'
-    indexer -> embeddingProvider 'embedPassages(chunks nouveaux ou modifiés)'
-    embeddingProvider -> openaiEmbeddings 'lots de 100 textes'
-    indexer -> chunkRepository 'upsert(lot) puis deleteAllExcept(ids)'
-    chunkRepository -> db 'INSERT … ON CONFLICT, DELETE des chunks disparus'
   }
 }
