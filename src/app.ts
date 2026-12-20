@@ -6,6 +6,8 @@ import { createApprovalController } from "./controllers/approval-controller.js";
 import { createAskController } from "./controllers/ask-controller.js";
 import { createKnowledgeController } from "./controllers/knowledge-controller.js";
 import { createKnowledgeDocumentController } from "./controllers/knowledge-document-controller.js";
+import { createSearchSandboxController } from "./controllers/search-sandbox-controller.js";
+import { createMeController } from "./controllers/me-controller.js";
 import { createTicketController } from "./controllers/ticket-controller.js";
 import { authenticate } from "./middlewares/authenticate.js";
 import { errorHandler } from "./middlewares/error-handler.js";
@@ -16,17 +18,18 @@ import { approvalRoutes } from "./routes/approval-routes.js";
 import { askRoutes } from "./routes/ask-routes.js";
 import { knowledgeDocumentRoutes } from "./routes/knowledge-document-routes.js";
 import { knowledgeRoutes } from "./routes/knowledge-routes.js";
+import { searchSandboxRoutes } from "./routes/search-sandbox-routes.js";
+import { meRoutes } from "./routes/me-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { AgentService } from "./services/agent-service.js";
 import type { ApprovalService } from "./services/approval-service.js";
 import type { AskService } from "./services/ask-service.js";
 import type { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import type { KnowledgeSourceService } from "./services/knowledge-source-service.js";
+import type { SearchSandboxService } from "./services/search-sandbox-service.js";
 import type { TicketService } from "./services/ticket-service.js";
 import type { TicketSummaryService } from "./services/ticket-summary-service.js";
 import type { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
-import { createMeController } from "./controllers/me-controller.js";
-import { meRoutes } from "./routes/me-routes.js";
 
 export interface AppDeps {
   ticketService: TicketService;
@@ -44,6 +47,7 @@ export interface AppDeps {
   knowledgeSourceService?: KnowledgeSourceService;
   // 5.1d-2 : l'import de documents par les admins. Optionnel, pour la même raison.
   knowledgeDocumentService?: KnowledgeDocumentService;
+  searchSandboxService?: SearchSandboxService; // 5.4c-1
 }
 
 export function createApp(deps: AppDeps) {
@@ -66,7 +70,7 @@ export function createApp(deps: AppDeps) {
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
-    // 5.2a : l'utilisateur du jeton et ses droits (pour l'affichage du front).
+  // 5.2a : l'utilisateur du jeton et ses droits (pour l'affichage du front).
   app.use("/me", authenticate(deps.tokenVerifier), meRoutes(createMeController()));
   app.use(
     "/tickets",
@@ -82,6 +86,15 @@ export function createApp(deps: AppDeps) {
       "/knowledge/documents",
       authenticate(deps.tokenVerifier),
       knowledgeDocumentRoutes(createKnowledgeDocumentController({ knowledgeDocumentService }), limit),
+    );
+  }
+  // 5.4c-1 : le bac à sable de la recherche (admin). Lui aussi AVANT /knowledge.
+  if (deps.searchSandboxService) {
+    const searchSandboxService = deps.searchSandboxService;
+    app.use(
+      "/knowledge/search-sandbox",
+      authenticate(deps.tokenVerifier),
+      searchSandboxRoutes(createSearchSandboxController({ searchSandboxService }), limit),
     );
   }
   if (deps.knowledgeSourceService) {

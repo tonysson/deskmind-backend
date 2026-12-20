@@ -1,4 +1,5 @@
 import type pg from "pg";
+import type { DocumentMetadata } from "../types/knowledge.js";
 import type { PageDirection, PageKey } from "../types/page.js";
 
 // 5.1b : la vie d'un document importé.
@@ -9,11 +10,25 @@ import type { PageDirection, PageKey } from "../types/page.js";
 export const DOCUMENT_STATUSES = ["queued", "processing", "indexed", "failed"] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
-export type DocumentContentType = "text/markdown";
+// 5.3c : + les PDF.
+export type DocumentContentType = "text/markdown" | "application/pdf";
 
 // 5.1d-2 : d'où vient le document. "repository" = Git + kb:import (relu en revue de code) ;
 // "upload" = l'écran d'admin, non fiable tant qu'un AUTRE admin ne l'a pas publié.
 export type DocumentOrigin = "repository" | "upload";
+
+// 5.4b-2 : ce qu'a fait le DERNIER passage du worker sur ce document.
+export interface IndexRun {
+  added: number; // chunks nouveaux (embeddings payés)
+  updated: number; // chunks modifiés (embeddings payés à nouveau)
+  relabeled?: number; // 5.4b-3 : étiquette seule changée (vecteur gardé, 0 token). Absent des rapports d'avant.
+  unchanged: number; // chunks identiques (rien payé)
+  deleted: number; // chunks disparus
+  tokens: number; // tokens d'embeddings consommés par CE passage
+  costUsd: number | null; // null = prix inconnu pour ce modèle
+  durationMs: number;
+  embeddingModel: string;
+}
 
 export interface KnowledgeDocumentRecord {
   id: string;
@@ -22,6 +37,7 @@ export interface KnowledgeDocumentRecord {
   contentType: DocumentContentType;
   content: Buffer;
   contentHash: string;
+  metadata: DocumentMetadata | null; // 5.3c : PDF seulement (un Markdown a les siennes dans son en-tête)
   status: DocumentStatus;
   error: string | null;
   chunkCount: number | null;
@@ -31,10 +47,13 @@ export interface KnowledgeDocumentRecord {
   publishedAt: Date | null;
   updatedAt: Date;
   indexedAt: Date | null;
+  indexReport: IndexRun | null; // 5.4b-2 : null tant que le worker n'est jamais passé
+  embeddingTokensTotal: number; // 5.4b-2 : cumul de tous les passages depuis l'import
+  embeddingCostUsdTotal: number;
 }
 
-// Pour une LISTE : tout sauf les octets du fichier (inutile de lire 31 fichiers pour afficher un tableau).
-export type KnowledgeDocumentSummary = Omit<KnowledgeDocumentRecord, "content">;
+// Pour une LISTE : tout sauf les octets du fichier et les métadonnées (inutile de lire 31 fichiers pour un tableau).
+export type KnowledgeDocumentSummary = Omit<KnowledgeDocumentRecord, "content" | "metadata">;
 
 export interface NewDocument {
   id: string;
@@ -45,6 +64,7 @@ export interface NewDocument {
   contentHash: string;
   uploadedBy: string;
   origin: DocumentOrigin;
+  metadata?: DocumentMetadata | null; // 5.3c : obligatoire pour un PDF (contrainte en base), absent pour un Markdown
 }
 
 // 5.2d : les filtres de l'écran d'admin, appliqués PAR LE SERVEUR (pas sur une page déjà chargée).
@@ -87,7 +107,8 @@ export interface KnowledgeDocumentRepository {
   // Les trois changements d'état. `contentHash` : on ne touche la ligne QUE si elle contient encore
   // la version qu'on indexe. Si quelqu'un a réimporté entre-temps, notre résultat est périmé : on l'ignore.
   markProcessing(id: string, contentHash: string): Promise<boolean>;
-  markIndexed(id: string, contentHash: string, chunkCount: number): Promise<boolean>;
+  // 5.4b-2 : `run` = le rapport du passage, enregistré et ajouté aux cumuls.
+  markIndexed(id: string, contentHash: string, chunkCount: number, run?: IndexRun): Promise<boolean>;
   markFailed(id: string, contentHash: string, error: string): Promise<boolean>;
   // 5.1d-2 : l'écran d'admin. 5.2d : paginé (curseur) et filtré.
   listPage(tenantId: string, query: DocumentPageQuery): Promise<DocumentPage>;
@@ -105,6 +126,7 @@ interface DocumentRow {
   content_type: DocumentContentType;
   content: Buffer; // pg renvoie un bytea sous forme de Buffer
   content_hash: string;
+  metadata: DocumentMetadata | null; // jsonb : pg le renvoie déjà en objet
   status: DocumentStatus;
   error: string | null;
   chunk_count: number | null;
@@ -114,19 +136,23 @@ interface DocumentRow {
   published_at: Date | null;
   updated_at: Date;
   indexed_at: Date | null;
+  index_report: IndexRun | null; // jsonb : déjà un objet
+  embedding_tokens_total: string; // bigint et numeric arrivent en TEXTE (pg ne les convertit pas, pour ne rien arrondir)
+  embedding_cost_usd_total: string;
 }
 
 function toRecord(r: DocumentRow): KnowledgeDocumentRecord {
   return {
     id: r.id, tenantId: r.tenant_id, filename: r.filename, contentType: r.content_type, content: r.content,
-    contentHash: r.content_hash, status: r.status, error: r.error, chunkCount: r.chunk_count,
+    contentHash: r.content_hash, metadata: r.metadata, status: r.status, error: r.error, chunkCount: r.chunk_count,
     uploadedBy: r.uploaded_by, origin: r.origin, publishedBy: r.published_by, publishedAt: r.published_at,
-    updatedAt: r.updated_at, indexedAt: r.indexed_at,
+    updatedAt: r.updated_at, indexedAt: r.indexed_at, indexReport: r.index_report,
+    embeddingTokensTotal: Number(r.embedding_tokens_total), embeddingCostUsdTotal: Number(r.embedding_cost_usd_total),
   };
 }
 
 const SUMMARY_COLUMNS = `id, tenant_id, filename, content_type, content_hash, status, error, chunk_count, uploaded_by,
-  origin, published_by, published_at, updated_at, indexed_at`;
+  origin, published_by, published_at, updated_at, indexed_at, index_report, embedding_tokens_total, embedding_cost_usd_total`;
 
 type Queryable = Pick<pg.Pool, "query">;
 
@@ -147,10 +173,10 @@ export function likePattern(search: string): string {
   return `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-type SummaryRow = Omit<DocumentRow, "content"> & { sort_key: string };
+type SummaryRow = Omit<DocumentRow, "content" | "metadata"> & { sort_key: string };
 
 function toSummary(r: SummaryRow): KnowledgeDocumentSummary {
-  const { content: _content, ...summary } = toRecord({ ...r, content: Buffer.alloc(0) });
+  const { content: _content, metadata: _metadata, ...summary } = toRecord({ ...r, content: Buffer.alloc(0), metadata: null });
   return summary;
 }
 
@@ -164,18 +190,19 @@ export class PgKnowledgeDocumentRepository implements KnowledgeDocumentRepositor
   // 5.1d-2 : un NOUVEAU contenu efface la publication. Ce qu'un 2e admin a relu, c'est l'ANCIENNE version.
   async save(doc: NewDocument): Promise<SaveResult> {
     const { rows } = await this.db.query<{ status: DocumentStatus }>(
-      `INSERT INTO knowledge_documents (id, tenant_id, filename, content_type, content, content_hash, status, uploaded_by, origin)
-       VALUES ($1, $2, $3, $4, $5, $6, 'queued', $7, $8)
+      `INSERT INTO knowledge_documents (id, tenant_id, filename, content_type, content, content_hash, status, uploaded_by, origin, metadata)
+       VALUES ($1, $2, $3, $4, $5, $6, 'queued', $7, $8, $9)
        ON CONFLICT (id) DO UPDATE
           SET filename = EXCLUDED.filename, content_type = EXCLUDED.content_type, content = EXCLUDED.content,
-              content_hash = EXCLUDED.content_hash, uploaded_by = EXCLUDED.uploaded_by, origin = EXCLUDED.origin,
+              metadata = EXCLUDED.metadata, content_hash = EXCLUDED.content_hash, uploaded_by = EXCLUDED.uploaded_by, origin = EXCLUDED.origin,
               published_by = NULL, published_at = NULL,
               status = 'queued', error = NULL, updated_at = now()
         WHERE knowledge_documents.tenant_id = EXCLUDED.tenant_id      -- jamais écraser le document d'un autre tenant
           AND (knowledge_documents.content_hash <> EXCLUDED.content_hash
                OR knowledge_documents.status = 'failed')
        RETURNING status`,
-      [doc.id, doc.tenantId, doc.filename, doc.contentType, doc.content, doc.contentHash, doc.uploadedBy, doc.origin],
+      [doc.id, doc.tenantId, doc.filename, doc.contentType, doc.content, doc.contentHash, doc.uploadedBy, doc.origin,
+        doc.metadata ? JSON.stringify(doc.metadata) : null],
     );
     if (rows[0]) return { changed: true, status: rows[0].status };
 
@@ -196,8 +223,16 @@ export class PgKnowledgeDocumentRepository implements KnowledgeDocumentRepositor
     return this.transition(id, contentHash, "status = 'processing', error = NULL");
   }
 
-  async markIndexed(id: string, contentHash: string, chunkCount: number): Promise<boolean> {
-    return this.transition(id, contentHash, "status = 'indexed', error = NULL, chunk_count = $3, indexed_at = now()", [chunkCount]);
+  async markIndexed(id: string, contentHash: string, chunkCount: number, run?: IndexRun): Promise<boolean> {
+    return this.transition(
+      id,
+      contentHash,
+      `status = 'indexed', error = NULL, chunk_count = $3, indexed_at = now(),
+       index_report = $4::jsonb,
+       embedding_tokens_total = embedding_tokens_total + $5,
+       embedding_cost_usd_total = embedding_cost_usd_total + $6`,
+      [chunkCount, run ? JSON.stringify(run) : null, run?.tokens ?? 0, run?.costUsd ?? 0],
+    );
   }
 
   async markFailed(id: string, contentHash: string, error: string): Promise<boolean> {

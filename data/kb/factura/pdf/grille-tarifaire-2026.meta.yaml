@@ -1,0 +1,9 @@
+# 5.3c : les métadonnées du PDF voisin (un PDF n'a pas d'en-tête). Même format que l'en-tête d'un Markdown.
+id: factura/pdf/grille-tarifaire-2026
+tenant: factura
+title: Grille tarifaire Factura 2026
+product: core
+version: "2026"
+audience: public
+lang: fr
+updated_at: 2026-09-15

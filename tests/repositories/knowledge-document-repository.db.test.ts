@@ -206,4 +206,40 @@ describe.skipIf(!databaseUrl)("PgKnowledgeDocumentRepository (PostgreSQL réel)"
     expect(percent.items.map((d) => d.id)).toEqual(["factura/remise_100%"]);
     expect((await repo.listPage("factura", { limit: 25, cursor: null, filter: "all", search: "%" })).total).toBe(1);
   });
+
+  describe("5.3c : PDF", () => {
+    const metadata = {
+      id: "factura/pdf/grille", tenant: "factura", title: "Grille", product: "core", version: "2026",
+      audience: "public" as const, source: "official" as const, lang: "fr", updated_at: "2026-09-15",
+    };
+    const pdf = (overrides: Partial<NewDocument> = {}) =>
+      doc("%PDF", { id: "factura/pdf/grille", filename: "grille.pdf", contentType: "application/pdf", metadata, ...overrides });
+
+    it("enregistre un PDF avec ses métadonnées (jsonb relu en objet)", async () => {
+      await repo.save(pdf());
+      expect(await repo.findById("factura/pdf/grille")).toMatchObject({ contentType: "application/pdf", metadata });
+    });
+
+    // Deux tests : après une erreur SQL, la transaction du test est annulée, on ne peut plus rien y faire.
+    it("la base refuse un PDF sans métadonnées", async () => {
+      await expect(repo.save(pdf({ metadata: null }))).rejects.toThrow(/knowledge_documents_metadata_consistent/);
+    });
+
+    it("la base refuse un Markdown qui aurait des métadonnées à part (deux sources de vérité)", async () => {
+      await expect(repo.save(doc("md", { metadata }))).rejects.toThrow(/knowledge_documents_metadata_consistent/);
+    });
+  });
+
+  it("markIndexed enregistre le rapport du passage et CUMULE tokens et coût (5.4b-2)", async () => {
+    await repo.save(doc("v1"));
+    const run = { added: 3, updated: 0, unchanged: 0, deleted: 0, tokens: 400, costUsd: 0.000008, durationMs: 900, embeddingModel: "m" };
+
+    await repo.markIndexed("factura/tarifs", "hash-v1", 3, run);
+    await repo.markIndexed("factura/tarifs", "hash-v1", 3, { ...run, added: 0, updated: 3, tokens: 400 });
+
+    const found = await repo.findById("factura/tarifs");
+    expect(found?.indexReport).toMatchObject({ added: 0, updated: 3, tokens: 400 });
+    expect(found?.embeddingTokensTotal).toBe(800);
+    expect(found?.embeddingCostUsdTotal).toBeCloseTo(0.000016, 8);
+  });
 });

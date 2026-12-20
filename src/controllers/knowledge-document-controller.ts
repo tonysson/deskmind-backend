@@ -9,6 +9,9 @@ export interface KnowledgeDocumentControllerDeps {
   knowledgeDocumentService: KnowledgeDocumentService;
 }
 
+// 5.3c-2 : le champ « audience » du formulaire d'import (PDF seulement). Absent → « internal » (prudent).
+const uploadBody = z.object({ audience: z.enum(["public", "internal"]).default("internal") });
+
 // Un id de document : « factura/plans-et-tarifs ». Le front l'encode dans l'URL (%2F).
 const documentIdParam = z.string().trim().min(3).max(200);
 
@@ -24,6 +27,12 @@ const listQuery = z
   })
   .refine((v) => !(v.after && v.before), { message: "after et before sont exclusifs" });
 
+// 5.4a : ?limit=20&after=… pour l'explorateur de chunks. « Charger plus » : on ne revient jamais en arrière.
+const chunksQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+  after: z.string().max(100).optional(),
+});
+
 function idOf(req: Request<{ id: string }>): string {
   const parsed = documentIdParam.safeParse(req.params.id);
   if (!parsed.success) throw new ValidationError("identifiant de document invalide");
@@ -35,7 +44,9 @@ export function createKnowledgeDocumentController({ knowledgeDocumentService: se
   return {
     upload: async (req: Request, res: Response) => {
       if (!req.file) throw new ValidationError("Fichier manquant (champ « file » d'un formulaire multipart)");
-      const result = await service.submit(authOf(res), { originalName: req.file.originalname, bytes: req.file.buffer });
+      const body = uploadBody.safeParse(req.body ?? {});
+      if (!body.success) throw new ValidationError("audience invalide (public ou internal)");
+      const result = await service.submit(authOf(res), { originalName: req.file.originalname, bytes: req.file.buffer }, body.data);
       // 202 Accepted : « reçu, le travail se fait plus tard ». 200 : le même fichier était déjà là.
       res.status(result.queued ? 202 : 200).json(result);
     },
@@ -48,6 +59,12 @@ export function createKnowledgeDocumentController({ knowledgeDocumentService: se
     },
     get: async (req: Request<{ id: string }>, res: Response) => {
       res.json(await service.get(authOf(res), idOf(req)));
+    },
+    chunks: async (req: Request<{ id: string }>, res: Response) => {
+      const parsed = chunksQuery.safeParse(req.query);
+      if (!parsed.success) throw new ValidationError("paramètres invalides (limit 1-50)");
+      const { limit, after } = parsed.data;
+      res.json(await service.listChunks(authOf(res), idOf(req), { limit, ...(after && { after }) }));
     },
     publish: async (req: Request<{ id: string }>, res: Response) => {
       res.json(await service.publish(authOf(res), idOf(req)));

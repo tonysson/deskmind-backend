@@ -1,0 +1,112 @@
+// DeskMind : comment on MESURE la qualité du RAG (leçons 2.4, 2.8c, 5.3d).
+// Deux évals séparées (la recherche, puis la réponse) + ce qu'on peut juger en production sans connaître la vérité.
+// Fait partie du même modèle que deskmind-rag.c4 et deskmind-recherche.c4. Aperçu : npx likec4 start docs
+
+model {
+
+  humain = actor 'Annotateur (humain)' {
+    description 'Lit la doc et écrit, pour chaque question : quel DOCUMENT contient la réponse (expected_sources) et la réponse attendue (expected_answer). Ne connaît ni les chunks ni les embeddings.'
+  }
+
+  extend deskmind.backend {
+
+    evalAnswers = component 'eval-answers.ts' {
+      technology 'npm run eval:answers (2.8c)'
+      description 'Pose chaque question à TOUT le RAG (recherche + génération), puis fait noter la réponse. 4 questions à la fois. Coûte 2 appels LLM par question.'
+    }
+    answerJudge = component 'answer-judge.ts + prompts/judge-answer.ts' {
+      technology 'LLM juge, sortie JSON validée par zod'
+      description 'Compare la réponse de DeskMind à la réponse ATTENDUE du golden set → correct | partiel | incorrect'
+    }
+    answerMetrics = component 'answer-metrics.ts' {
+      technology 'code, pas de LLM'
+      description 'Vérifie les citations (le bon document ? un document interdit ?) et les refus (« je ne sais pas » quand la base n’a pas la réponse)'
+    }
+
+    onlineJudge = component 'Juge de fidélité (production)' {
+      #aVenir
+      technology 'LLM juge, en différé, sur un échantillon'
+      description 'N’a PAS la vérité, seulement les sources : « chaque phrase de la réponse est-elle soutenue par les 5 chunks ? » (faithfulness). Monitoring, pas de blocage.'
+    }
+    feedback = component 'Feedback 👍 / 👎' {
+      #aVenir
+      technology 'leçon 5 : historique et feedback'
+      description 'Le signal humain en production : le moins cher, souvent le plus utile'
+    }
+  }
+
+  judgeLlm = external 'LLM juge' {
+    technology 'Claude (JUDGE_MODEL, souvent plus fort que celui qui répond)'
+    description 'Note une réponse. Dans l’éval : contre la réponse attendue. En production : contre les sources.'
+  }
+
+  // Le golden set
+  humain -> goldenQa 'annote 111 questions (le BESOIN, pas l’implémentation)'
+
+  // Éval 1 : la recherche (déjà décrite dans deskmind-recherche.c4) — ici on ajoute seulement l'éval 2 et la production
+  deskmind.backend.evalAnswers -> goldenQa 'question + expected_answer + expected_sources'
+  deskmind.backend.evalAnswers -> deskmind.backend.askService 'ask(question) : recherche hybride + génération'
+  deskmind.backend.evalAnswers -> deskmind.backend.answerJudge 'question + réponse attendue + réponse obtenue'
+  deskmind.backend.answerJudge -> judgeLlm '« correct, partiel ou incorrect ? » (JSON)'
+  deskmind.backend.evalAnswers -> deskmind.backend.answerMetrics 'citations et refus'
+
+  deskmind.backend.onlineJudge -> deskmind.backend.askService 'lit 5 % des réponses : question + sources + réponse'
+  deskmind.backend.onlineJudge -> judgeLlm '« fidèle aux sources ? »'
+  client -> deskmind.backend.feedback 'note la réponse'
+}
+
+views {
+
+  view evals of deskmind.backend {
+    title 'Mesurer le RAG : les deux évals et la production'
+    description 'Éval 1 (recherche) : du code note, rapide, à chaque changement. Éval 2 (réponse) : un LLM note contre la réponse attendue, plus cher, avant un changement important. Production : pas de vérité, on juge la fidélité aux sources + feedback.'
+    include humain, goldenQa, client
+    include deskmind.backend.evalScript, deskmind.backend.metrics, deskmind.backend.createRetriever, deskmind.backend.retrieverInterface
+    include deskmind.backend.evalAnswers, deskmind.backend.askService, deskmind.backend.answerJudge, deskmind.backend.answerMetrics
+    include deskmind.backend.onlineJudge, deskmind.backend.feedback
+    include judgeLlm
+    exclude deskmind.backend.askService -> deskmind.backend.retrieverInterface
+    style element.tag = #aVenir {
+      border dashed
+    }
+  }
+
+  dynamic view evalRecherche {
+    title 'Éval 1 : la recherche (recall@5, MRR) — exemple QA-089'
+    description 'Aucun LLM : on compare une LISTE de documents à une autre. Même golden set pour les 5 modes → on peut les comparer.'
+
+    humain -> goldenQa 'QA-089 « La migration depuis la v3 est-elle payante ? » → attendu : grille-tarifaire-2026'
+    deskmind.backend.evalScript -> goldenQa 'lit les 111 questions'
+    deskmind.backend.evalScript -> deskmind.backend.createRetriever 'mode = pgkeyword (ou hybrid, vector…)'
+    deskmind.backend.createRetriever -> deskmind.backend.retrieverInterface 'search(question, filtre public, 5)'
+    deskmind.backend.evalScript <- deskmind.backend.retrieverInterface 'chunks → documents uniques : [api-migration-v3-v4, import-export, GRILLE, …]'
+    deskmind.backend.evalScript -> deskmind.backend.metrics 'recallAtK : la grille est dans le top 5 → 1'
+    deskmind.backend.evalScript -> deskmind.backend.metrics 'reciprocalRank : 3e place → 1/3'
+    deskmind.backend.evalScript -> deskmind.backend.metrics 'mean sur toutes les questions → recall@5 et MRR par type'
+  }
+
+  dynamic view evalReponses {
+    title 'Éval 2 : la réponse (LLM as a judge)'
+    description 'Le juge a la RÉPONSE ATTENDUE : il peut dire « correct ». Les citations et les refus sont vérifiés par du code.'
+
+    deskmind.backend.evalAnswers -> goldenQa 'question + expected_answer « Non, elle est gratuite »'
+    deskmind.backend.evalAnswers -> deskmind.backend.askService 'ask(question) : recherche + Claude écrit la réponse'
+    deskmind.backend.evalAnswers <- deskmind.backend.askService '« La migration depuis la v3 est gratuite [factura/pdf/grille-tarifaire-2026] »'
+    deskmind.backend.evalAnswers -> deskmind.backend.answerJudge 'question + attendue + obtenue'
+    deskmind.backend.answerJudge -> judgeLlm 'prompt de notation'
+    deskmind.backend.answerJudge <- judgeLlm '{ "verdict": "correct" }'
+    deskmind.backend.evalAnswers -> deskmind.backend.answerMetrics 'cite le document attendu ? aucun document interdit ? bon refus ?'
+  }
+
+  dynamic view jugeProduction {
+    title 'En production : juger sans connaître la vérité (à venir)'
+    description 'Pas de réponse attendue en production. Le juge vérifie seulement que la réponse est SOUTENUE par les sources. Si la source est fausse, il dira « fidèle » quand même : la relecture des documents reste indispensable.'
+
+    client -> deskmind.backend.askService 'pose une question'
+    deskmind.backend.askService -> client 'réponse sourcée (en streaming)'
+    deskmind.backend.onlineJudge -> deskmind.backend.askService 'plus tard, 5 % des réponses : question + 5 chunks + réponse'
+    deskmind.backend.onlineJudge -> judgeLlm '« chaque affirmation est-elle dans les sources ? »'
+    deskmind.backend.onlineJudge <- judgeLlm 'fidèle / non fidèle → tableau de bord'
+    client -> deskmind.backend.feedback '👍 / 👎'
+  }
+}

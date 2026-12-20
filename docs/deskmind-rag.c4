@@ -74,8 +74,8 @@ model {
     }
 
     kb = database 'Dépôt Git : data/kb' {
-      technology 'fichiers Markdown versionnés'
-      description 'La documentation relue en revue de code, avec en-tête tenant, audience et source. Importée par kb:import (voir deskmind-ingestion.c4).'
+      technology 'fichiers Markdown et PDF versionnés'
+      description 'La documentation relue en revue de code : les Markdown avec leur en-tête (tenant, audience, source), les PDF avec un <nom>.meta.yaml à côté (5.3c-1). Importée par kb:import (voir deskmind-ingestion.c4).'
     }
 
     db = database 'PostgreSQL + pgvector' {

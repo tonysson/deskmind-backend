@@ -1,4 +1,4 @@
-// DeskMind : l'import et l'indexation des documents (leçon 5, étape 5.1). Complète le modèle de deskmind-rag.c4.
+// DeskMind : l'import et l'indexation des documents (leçon 5, étapes 5.1 et 5.3 pour les PDF). Complète le modèle de deskmind-rag.c4.
 // Idée centrale : l'API ACCEPTE (202, quelques ms) ; un AUTRE processus, le worker, fait le travail lent (embeddings),
 // avec des réessais. Le document est la SOURCE (knowledge_documents), les chunks un DÉRIVÉ recalculable.
 
@@ -11,12 +11,12 @@ model {
   extend deskmind.backend {
 
     docController = component 'knowledge-document-controller' {
-      technology 'routes /knowledge/documents, multer (mémoire, 2 Mo)'
-      description 'POST (multipart) → 202 mis en file ou 200 déjà identique ; GET liste et détail ; POST :id/publish ; DELETE. Les erreurs de réception deviennent 413 / 400.'
+      technology 'routes /knowledge/documents, multer (mémoire, 10 Mo, noms de fichiers en UTF-8)'
+      description 'POST (multipart : champ audience pour un PDF, validé par zod, internal par défaut) → 202 mis en file ou 200 déjà identique ; GET liste et détail ; POST :id/publish ; DELETE. Les erreurs de réception deviennent 413 / 400.'
     }
     docService = component 'KnowledgeDocumentService' {
       technology 'services/knowledge-document-service.ts'
-      description 'Vérifications RAPIDES pendant la requête : droits, extension, en-tête, tenant du JETON (jamais celui du fichier). Puis enregistre et met en file. Journal d’audit des publications.'
+      description 'Vérifications RAPIDES pendant la requête : droits, extension, tenant du JETON (jamais celui du fichier). Markdown : en-tête vérifié. PDF (5.3c-2) : nombre magique %PDF-, inspectPdf (pages, titre), étiquette construite par le serveur. 409 si l’id appartient à un document du dépôt Git (5.3d). Puis enregistre et met en file. Journal d’audit des publications.'
     }
     knowledgeAdminPolicy = component 'knowledge-admin' {
       technology 'policies/knowledge-admin.ts (fonction pure)'
@@ -24,7 +24,7 @@ model {
     }
     documentRepository = component 'KnowledgeDocumentRepository' {
       technology 'SQL explicite (pg)'
-      description 'save : ne remet en file que si l’empreinte du fichier change, et efface alors la publication. Changements de statut conditionnés à l’empreinte. publish : toutes les conditions dans UN UPDATE (atomique).'
+      description 'save : colonne metadata (jsonb) pour un PDF, CHECK pdf ⇔ metadata. Ne remet en file que si l’empreinte (fichier + étiquette) change, et efface alors la publication. Changements de statut conditionnés à l’empreinte. publish : toutes les conditions dans UN UPDATE (atomique).'
     }
     indexingQueue = component 'PgBossIndexingQueue' {
       technology 'jobs/indexing-queue.ts (producteur)'
@@ -32,7 +32,7 @@ model {
     }
     kbImport = component 'kb:import' {
       technology 'scripts/kb-import.ts (CI, dépôt Git)'
-      description 'Importe data/kb avec origin = repository (relu en revue de code, donc fiable selon sa source). Indexe lui-même (CI) ou dépose des tâches (--async).'
+      description 'Importe data/kb : les .md, et les .pdf avec leur <nom>.meta.yaml (5.3c-1, mêmes règles zod que l’en-tête). origin = repository (relu en revue de code, donc fiable selon sa source). Indexe lui-même (CI) ou dépose des tâches (--async).'
     }
   }
 
@@ -50,13 +50,17 @@ model {
         technology 'services/knowledge-ingestion-service.ts'
         description 'Octets → document vérifié → chunks → embeddings → statut. Trie les erreurs : définitive (en-tête, clé, crédit) → failed tout de suite ; passagère (429, 5xx, réseau) → réessai. Logue tokens et coût PAR document.'
       }
+      extractPdf = component 'extract-pdf' {
+        technology 'knowledge/extract-pdf.ts, unpdf (pdf.js) (5.3b)'
+        description 'PDF → Markdown : lignes par position y, cellules par écart → tableaux GFM, titres par taille de police, en-têtes et pieds de page retirés. Refuse les scans (< 30 caractères par page) et les PDF de plus de 200 pages.'
+      }
       chunker = component 'parse + chunkDocument' {
         technology 'knowledge/ (mdast + GFM)'
         description 'En-tête vérifié (zod), trust calculé depuis la source ; upload non publié → untrusted. Découpe par titres, blocs entiers, ≤ 1 200 caractères, HTML retiré.'
       }
       indexChunks = component 'indexDocumentChunks' {
         technology 'knowledge/index-document-chunks.ts'
-        description 'Pour UN document : compare les empreintes, n’embedde que les chunks nouveaux ou modifiés, supprime ceux qui ont disparu. Idempotent : rejoué, il ne coûte rien.'
+        description 'Pour UN document : compare les empreintes, n’embedde que les chunks dont le TEXTE a changé (embedding_hash, 5.4b-3), ré-étiquette sans payer ceux dont seuls audience ou trust ont changé (updateLabels), supprime ceux qui ont disparu. Idempotent : rejoué, il ne coûte rien.'
       }
     }
 
@@ -67,7 +71,7 @@ model {
   }
 
   // Relations de l'import par le web
-  kbAdmin -> deskmind.front 'glisse un fichier .md (écran d’admin, 5.2)'
+  kbAdmin -> deskmind.front 'glisse un fichier .md ou .pdf (écran d’admin, 5.2 / 5.3c-2)'
   deskmind.front -> deskmind.backend.authenticate 'POST /knowledge/documents + JWT' {
     technology 'HTTPS, multipart'
   }
@@ -84,7 +88,7 @@ model {
   }
 
   // Relations de l'import depuis Git
-  kbImport -> deskmind.kb 'lit les fichiers Markdown'
+  kbImport -> deskmind.kb 'lit les .md, et les .pdf + .meta.yaml'
   kbImport -> documentRepository 'save (origin repository)'
   kbImport -> ingestionService 'indexe directement (sans --async)'
   kbImport -> indexingQueue 'ou dépose des tâches (--async)'
@@ -95,7 +99,8 @@ model {
   }
   jobRunner -> ingestionService 'indexDocument(id, isLastAttempt)'
   ingestionService -> documentRepository 'findById, markProcessing / Indexed / Failed'
-  ingestionService -> chunker 'octets du fichier'
+  ingestionService -> extractPdf 'PDF seulement : octets → Markdown'
+  ingestionService -> chunker 'Markdown (du fichier, ou extrait du PDF) + étiquette'
   ingestionService -> indexChunks 'chunks du document'
   indexChunks -> deskmind.backend.chunkRepository 'fingerprints(doc), upsert, deleteDocumentChunksExcept'
   indexChunks -> deskmind.backend.embeddingProvider 'embedPassages (chunks modifiés seulement), un compteur par document'
@@ -108,7 +113,7 @@ views {
     description 'L’API accepte et met en file ; le worker indexe. Deux entrées : l’écran d’admin et le dépôt Git.'
     include kbAdmin, deskmind.front, deskmind.backend.authenticate
     include docController, docService, knowledgeAdminPolicy, documentRepository, indexingQueue, kbImport
-    include deskmind.worker, jobRunner, ingestionService, chunker, indexChunks
+    include deskmind.worker, jobRunner, ingestionService, extractPdf, chunker, indexChunks
     include deskmind.backend.chunkRepository, deskmind.backend.embeddingProvider
     include deskmind.kb, queue, deskmind.db, openaiEmbeddings
   }
@@ -157,8 +162,8 @@ views {
     docController -> deskmind.front '200 : publication published'
     jobRunner -> ingestionService 'indexDocument(id)'
     ingestionService -> chunker 'publié → trust = trusted'
-    ingestionService -> indexChunks 'mêmes chunks, empreinte changée (le trust en fait partie)'
-    indexChunks -> deskmind.backend.chunkRepository 'upsert : le modèle peut maintenant le lire'
+    ingestionService -> indexChunks 'mêmes chunks : embedding_hash identique, content_hash changé (trust)'
+    indexChunks -> deskmind.backend.chunkRepository 'updateLabels (5.4b-3) : 0 token, le modèle peut maintenant le lire'
   }
 
   dynamic view modification {
@@ -191,5 +196,29 @@ views {
     jobRunner -> queue 'pas d’erreur relancée → completed, aucun réessai inutile'
     jobRunner -> queue 'worker tué en pleine tâche : la ligne reste active…'
     queue -> jobRunner '… expire au bout de 5 min → retry → reprise par un autre worker (idempotent)'
+  }
+
+  dynamic view importPdf {
+    title 'Importer un PDF par le web (5.3c-2)'
+    description 'Un PDF n’a pas d’en-tête : le SERVEUR construit son étiquette. Le texte est extrait plus tard, par le worker.'
+
+    kbAdmin -> deskmind.front 'choisit « agents seulement », dépose « Ma Grille.pdf »'
+    deskmind.front -> deskmind.backend.authenticate 'POST /knowledge/documents (audience, puis file) + JWT admin-1'
+    deskmind.backend.authenticate -> docController 'tenant = factura, rôle = admin'
+    docController -> docService 'submit(identité, fichier, { audience: internal })'
+    docService -> docService 'commence par %PDF- ? sinon 400 « pas un vrai fichier PDF »'
+    docService -> docService 'inspectPdf : s’ouvre, 2 pages, titre « Grille tarifaire Factura 2026 »'
+    docService -> docService 'étiquette : id factura/pdf/ma-grille, tenant du JETON, audience du formulaire (zod)'
+    docService -> documentRepository 'id déjà pris par un document du dépôt Git ? → 409'
+    docService -> documentRepository 'save : metadata, empreinte = octets + étiquette'
+    docService -> indexingQueue 'enqueue(factura/pdf/ma-grille)'
+    docController -> deskmind.front '202 : Reçu, en file d’indexation'
+    jobRunner -> ingestionService 'indexDocument(id)'
+    ingestionService -> extractPdf 'octets du PDF'
+    extractPdf -> ingestionService 'Markdown : titres ##, tableaux | … |'
+    ingestionService -> chunker 'Markdown + étiquette : upload non publié → untrusted'
+    ingestionService -> indexChunks '4 chunks'
+    indexChunks -> deskmind.backend.embeddingProvider 'embedPassages (le texte part chez OpenAI AVANT relecture : garde-fous à venir)'
+    ingestionService -> documentRepository 'markIndexed : « À relire »'
   }
 }

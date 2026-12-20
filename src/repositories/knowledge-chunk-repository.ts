@@ -8,12 +8,20 @@ export interface StoredChunk {
   contentHash: string;
   embeddingModel: string;
   embedding: number[];
+  embeddingHash?: string; // 5.4b-3 : l'empreinte du texte qui a produit `embedding` (absente dans de vieux tests)
 }
 
 // Ce qui est déjà en base, pour savoir quoi recalculer.
 export interface IndexedFingerprint {
   contentHash: string;
   embeddingModel: string;
+  embeddingHash: string | null; // 5.4b-3 : null = chunk indexé avant la migration (on ne sait pas : on ré-embedde)
+}
+
+// 5.4b-3 : changer l'étiquette d'un chunk (audience, trust) SANS toucher à son vecteur.
+export interface ChunkLabels {
+  chunk: KnowledgeChunk;
+  contentHash: string; // la nouvelle empreinte de la ligne
 }
 
 export interface ScoredChunk {
@@ -21,11 +29,23 @@ export interface ScoredChunk {
   score: number;
 }
 
+// 5.4a : un chunk tel que l'explorateur le montre, avec sa PLACE dans le document (0, 1, 2…).
+export interface PositionedChunk {
+  chunk: KnowledgeChunk;
+  position: number;
+}
+
+export interface DocumentChunksPage {
+  chunks: PositionedChunk[]; // limit + 1 au plus : l'appelant sait ainsi s'il y a une suite
+  total: number;
+}
+
 // Le contrat : l'indexeur et la recherche en dépendent, pas de PostgreSQL directement.
 export interface KnowledgeChunkRepository {
-    // 5.1b : tout se fait PAR DOCUMENT. Indexer un document ne touche jamais les chunks des autres.
+  // 5.1b : tout se fait PAR DOCUMENT. Indexer un document ne touche jamais les chunks des autres.
   fingerprints(documentId: string): Promise<Map<string, IndexedFingerprint>>;
   upsert(rows: StoredChunk[]): Promise<void>;
+  updateLabels(rows: ChunkLabels[]): Promise<void>; // 5.4b-3 : 0 token
   deleteDocumentChunksExcept(documentId: string, keepIds: string[]): Promise<number>;
   searchByVector(
     vector: number[],
@@ -36,6 +56,8 @@ export interface KnowledgeChunkRepository {
   ): Promise<ScoredChunk[]>;
   searchByText(query: string, tenantId: string, audiences: Audience[], k: number): Promise<ScoredChunk[]>;
   searchHybrid(params: HybridSearchParams): Promise<ScoredChunk[]>;
+  // 5.4a : les chunks d'UN document, dans l'ordre du texte, TOUS (fiables ou non) : c'est l'outil de relecture de l'admin.
+  listByDocument(documentId: string, tenantId: string, afterPosition: number, limit: number): Promise<DocumentChunksPage>;
 }
 
 export interface HybridSearchParams {
@@ -73,7 +95,7 @@ function toScoredChunk(r: ChunkRow): ScoredChunk {
 
 const COLUMNS = [
   "id", "document_id", "tenant_id", "audience", "trust", "title", "section", "text",
-  "content_hash", "embedding_model", "embedding",
+  "content_hash", "embedding_model", "embedding", "embedding_hash",
 ];
 
 // Un `pg.Pool` en production. Tout objet qui sait faire `query` convient (un client unique, en test).
@@ -82,12 +104,14 @@ type Queryable = Pick<pg.Pool, "query">;
 export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
   constructor(private readonly db: Queryable) {}
 
-    async fingerprints(documentId: string): Promise<Map<string, IndexedFingerprint>> {
-    const { rows } = await this.db.query<{ id: string; content_hash: string; embedding_model: string }>(
-      "SELECT id, content_hash, embedding_model FROM knowledge_chunks WHERE document_id = $1",
+  async fingerprints(documentId: string): Promise<Map<string, IndexedFingerprint>> {
+    const { rows } = await this.db.query<{ id: string; content_hash: string; embedding_model: string; embedding_hash: string | null }>(
+      "SELECT id, content_hash, embedding_model, embedding_hash FROM knowledge_chunks WHERE document_id = $1",
       [documentId],
     );
-    return new Map(rows.map((r) => [r.id, { contentHash: r.content_hash, embeddingModel: r.embedding_model }]));
+    return new Map(
+      rows.map((r) => [r.id, { contentHash: r.content_hash, embeddingModel: r.embedding_model, embeddingHash: r.embedding_hash }]),
+    );
   }
 
   // UNE requête par lot : soit tout le lot est écrit, soit rien (une requête SQL est atomique).
@@ -95,10 +119,10 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
   async upsert(rows: StoredChunk[]): Promise<void> {
     if (rows.length === 0) return;
     const params: unknown[] = [];
-    const tuples = rows.map(({ chunk, contentHash, embeddingModel, embedding }) => {
+    const tuples = rows.map(({ chunk, contentHash, embeddingModel, embedding, embeddingHash }) => {
       const values = [
         chunk.id, chunk.documentId, chunk.tenantId, chunk.audience, chunk.trust, chunk.title, chunk.section, chunk.text,
-        contentHash, embeddingModel, toSql(embedding),
+        contentHash, embeddingModel, toSql(embedding), embeddingHash ?? null,
       ];
       // Chaque valeur devient un paramètre numéroté ($1, $2, …) : jamais de concaténation de texte.
       const placeholders = values.map((value) => "$" + params.push(value));
@@ -113,6 +137,18 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
     );
   }
 
+  // 5.4b-3 : l'étiquette change (publication, audience), le texte non : on garde le vecteur, 0 appel à OpenAI.
+  // Une requête par chunk, dans l'ordre : un document a quelques dizaines de chunks, et seule une publication passe ici.
+  async updateLabels(rows: ChunkLabels[]): Promise<void> {
+    for (const { chunk, contentHash } of rows) {
+      await this.db.query(
+        `UPDATE knowledge_chunks SET audience = $2, trust = $3, content_hash = $4, indexed_at = now()
+          WHERE id = $1 AND tenant_id = $5`,
+        [chunk.id, chunk.audience, chunk.trust, contentHash, chunk.tenantId],
+      );
+    }
+  }
+
   // Les chunks qui ont disparu DE CE DOCUMENT (section supprimée) sortent de l'index.
   // Avant la 5.1b : « supprime tout ce qui n'est pas dans la liste », sur TOUTE la table.
   // Importer un seul document aurait effacé tous les autres.
@@ -123,7 +159,36 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
     );
     return rowCount ?? 0;
   }
-    // 4.4b : UN chunk par son id, pour montrer l'extrait d'une source citée. MÊME filtre que les recherches :
+
+  // 5.4a : la place d'un chunk = le nombre après « # » dans son id (« …#10 » → 10).
+  // On trie sur ce NOMBRE : trier le texte de l'id mettrait « #10 » avant « #2 ».
+  // Pagination par curseur sur la place : « les chunks APRÈS la place 19 ». Pas de filtre audience ni trust :
+  // l'admin doit voir aussi ce qui n'est pas encore publié (c'est ce qu'il relit). Le tenant, lui, est toujours filtré.
+  async listByDocument(documentId: string, tenantId: string, afterPosition: number, limit: number): Promise<DocumentChunksPage> {
+    const [page, count] = await Promise.all([
+      this.db.query<ChunkRow & { position: number }>(
+        `SELECT id, document_id, tenant_id, audience, trust, title, section, text, 0 AS score, position
+           FROM (SELECT id, document_id, tenant_id, audience, trust, title, section, text,
+                        substring(id FROM '#([0-9]+)$')::int AS position
+                   FROM knowledge_chunks
+                  WHERE document_id = $1 AND tenant_id = $2) c
+          WHERE position > $3
+          ORDER BY position
+          LIMIT $4`,
+        [documentId, tenantId, afterPosition, limit + 1],
+      ),
+      this.db.query<{ total: string }>(
+        "SELECT count(*) AS total FROM knowledge_chunks WHERE document_id = $1 AND tenant_id = $2",
+        [documentId, tenantId],
+      ),
+    ]);
+    return {
+      chunks: page.rows.map((r) => ({ chunk: toScoredChunk(r).chunk, position: Number(r.position) })),
+      total: Number(count.rows[0]?.total ?? 0),
+    };
+  }
+
+  // 4.4b : UN chunk par son id, pour montrer l'extrait d'une source citée. MÊME filtre que les recherches :
   // un id deviné (autre tenant, document interne, document non fiable) donne « introuvable », jamais le texte.
   async findById(id: string, tenantId: string, audiences: Audience[]): Promise<KnowledgeChunk | null> {
     const { rows } = await this.db.query<ChunkRow>(

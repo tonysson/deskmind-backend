@@ -5,8 +5,9 @@ import { indexedText } from "../retrieval/retriever.js";
 import type { KnowledgeChunk } from "../types/knowledge.js";
 
 export interface IndexReport {
-  added: number;
-  updated: number;
+  added: number; // nouveaux : embedding payé
+  updated: number; // texte modifié : embedding payé à nouveau
+  relabeled: number; // 5.4b-3 : seule l'étiquette (audience, trust) a changé : vecteur gardé, 0 token
   unchanged: number;
   deleted: number;
 }
@@ -19,8 +20,15 @@ export function contentHash(chunk: KnowledgeChunk): string {
   return createHash("sha256").update(JSON.stringify(stored)).digest("hex");
 }
 
+// 5.4b-3 : l'empreinte du VECTEUR. Un embedding ne dépend que du texte envoyé à OpenAI (titre + section + texte) :
+// ni de l'audience, ni de trust. Si elle n'a pas changé (et le modèle non plus), le vecteur en base est encore bon.
+export function embeddingHash(chunk: KnowledgeChunk): string {
+  return createHash("sha256").update(indexedText(chunk)).digest("hex");
+}
+
 // 5.1b : met à jour l'index d'UN document (avant : de toute la base d'un coup).
-// On ne paie les embeddings QUE pour les chunks nouveaux ou modifiés de ce document.
+// On ne paie les embeddings QUE pour les chunks dont le TEXTE est nouveau ou modifié (5.4b-3 : avant, aussi pour
+// un simple changement d'étiquette, comme une publication).
 // Idempotent : relancé deux fois (une tâche peut tourner deux fois), le 2e passage ne coûte rien et ne change rien.
 export async function indexDocumentChunks(
   documentId: string,
@@ -34,24 +42,40 @@ export async function indexDocumentChunks(
 
   const existing = await repository.fingerprints(documentId);
 
-  const toEmbed = chunks
-    .map((chunk) => ({ chunk, hash: contentHash(chunk), before: existing.get(chunk.id) }))
-    .filter(({ hash, before }) => before?.contentHash !== hash || before.embeddingModel !== embeddings.model);
+  // Trois cas par chunk : rien à faire, l'étiquette seulement, ou un nouvel embedding.
+  const planned = chunks.map((chunk) => {
+    const before = existing.get(chunk.id);
+    const hash = contentHash(chunk);
+    const vectorHash = embeddingHash(chunk);
+    const vectorOk = before !== undefined && before.embeddingHash === vectorHash && before.embeddingModel === embeddings.model;
+    const action = vectorOk ? (before.contentHash === hash ? "keep" : "relabel") : "embed";
+    return { chunk, hash, vectorHash, before, action };
+  });
+  const toEmbed = planned.filter((p) => p.action === "embed");
+  const toRelabel = planned.filter((p) => p.action === "relabel");
 
   for (let i = 0; i < toEmbed.length; i += batchSize) {
     const batch = toEmbed.slice(i, i + batchSize);
     const vectors = await embeddings.embedPassages(batch.map(({ chunk }) => indexedText(chunk)));
     await repository.upsert(
-      batch.map(({ chunk, hash }, j) => ({
+      batch.map(({ chunk, hash, vectorHash }, j) => ({
         chunk,
         contentHash: hash,
         embeddingModel: embeddings.model,
         embedding: vectors[j] ?? [],
+        embeddingHash: vectorHash,
       })),
     );
   }
+  await repository.updateLabels(toRelabel.map(({ chunk, hash }) => ({ chunk, contentHash: hash })));
 
   const deleted = await repository.deleteDocumentChunksExcept(documentId, chunks.map((c) => c.id));
   const added = toEmbed.filter(({ before }) => before === undefined).length;
-  return { added, updated: toEmbed.length - added, unchanged: chunks.length - toEmbed.length, deleted };
+  return {
+    added,
+    updated: toEmbed.length - added,
+    relabeled: toRelabel.length,
+    unchanged: planned.length - toEmbed.length - toRelabel.length,
+    deleted,
+  };
 }

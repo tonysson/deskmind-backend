@@ -24,6 +24,7 @@ import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repos
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
 import { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import { KnowledgeSourceService } from "./services/knowledge-source-service.js";
+import { SearchSandboxService } from "./services/search-sandbox-service.js";
 import { InMemoryTicketRepository } from "./repositories/ticket-repository.js";
 import { HybridRetriever } from "./retrieval/hybrid-retriever.js";
 import { AgentService } from "./services/agent-service.js";
@@ -47,9 +48,11 @@ const ticketSummaryStreamService = new TicketSummaryStreamService(ticketService,
 // Fail fast : sans DATABASE_URL ou OPENAI_API_KEY, le serveur refuse de démarrer (message clair tout de suite).
 const pool = createPool(databaseUrlFromEnv());
 const chunks = new PgKnowledgeChunkRepository(pool); // UN repository : la recherche ET l'extrait des sources (4.4b)
-const retriever = new HybridRetriever(chunks, new OpenAiEmbeddingProvider(new OpenAI()));
+const embeddings = new OpenAiEmbeddingProvider(new OpenAI()); // 5.4c-1 : partagé par /ask et le bac à sable
+const retriever = new HybridRetriever(chunks, embeddings);
 const knowledgeSourceService = new KnowledgeSourceService(chunks);
 const askService = new AskService(retriever, llm, streamer);
+const searchSandboxService = new SearchSandboxService(chunks, embeddings); // 5.4c-1 : mêmes chunks, même modèle que /ask
 
 // 5.1d-2 : l'import de documents. L'API est un PRODUCTEUR : elle dépose les tâches, le worker (autre processus) les traite.
 const boss = new PgBoss({ connectionString: databaseUrlFromEnv(), max: 2 });
@@ -59,6 +62,7 @@ const knowledgeDocumentService = new KnowledgeDocumentService(
   new PgKnowledgeDocumentRepository(pool),
   await PgBossIndexingQueue.create(boss),
   logger,
+  chunks, // 5.4a : l'explorateur de chunks lit le même repository que la recherche
 );
 
 // Agent : les clients des systèmes métier, les outils derrière le registre, puis la boucle.
@@ -100,6 +104,7 @@ const server = createApp({
   agentService,
   knowledgeSourceService,
   knowledgeDocumentService,
+  searchSandboxService,
   tokenVerifier,
   logger,
   corsOrigins,

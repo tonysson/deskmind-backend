@@ -10,6 +10,7 @@
     "test": "vitest run",
     "lint": "eslint .",
     "test:watch": "vitest",
+    "pdf:hello": "tsx scripts/pdf-hello.ts",
     "queue:hello": "tsx --env-file-if-exists=.env scripts/queue-hello.ts",
     "kb:stats": "tsx scripts/kb-stats.ts",
     "eval:redteam": "tsx --env-file-if-exists=.env scripts/eval-redteam.ts",
@@ -17,6 +18,8 @@
     "kb:chunks": "tsx scripts/kb-chunks.ts",
     "docs:arch": "likec4 start doc/deskmind.md",
     "token": "tsx --env-file-if-exists=.env scripts/dev-token.ts",
+    "token:admin1": "tsx --env-file-if-exists=.env scripts/dev-token.ts factura admin-1 admin",
+    "token:admin2": "tsx --env-file-if-exists=.env scripts/dev-token.ts factura admin-2 admin",
     "agent": "tsx --env-file-if-exists=.env scripts/agent.ts",
     "eval:agent": "tsx --env-file-if-exists=.env scripts/eval-agent.ts",
     "eval:answers": "tsx --env-file-if-exists=.env scripts/eval-answers.ts",
@@ -70,6 +73,7 @@
     "pgvector": "^0.3.1",
     "pino": "^10.4.0",
     "rate-limiter-flexible": "^11.7.1",
+    "unpdf": "2.2.3",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   }

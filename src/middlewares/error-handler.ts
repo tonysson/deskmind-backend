@@ -21,7 +21,7 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
     // mauvais nom de champ…) → 400. Sans ce cas, elles finissaient en 500.
     if (err instanceof multer.MulterError) {
       const tooLarge = err.code === "LIMIT_FILE_SIZE";
-      res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Fichier trop volumineux (2 Mo maximum)" : "Envoi de fichier invalide" });
+      res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Fichier trop volumineux (10 Mo maximum)" : "Envoi de fichier invalide" });
       return;
     }
     if (err instanceof UnauthorizedError) {

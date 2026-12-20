@@ -2,7 +2,8 @@ import { EmbeddingError } from "../embeddings/embedding-error.js";
 import type { MeteredEmbeddingProvider } from "../embeddings/embedding-provider.js";
 import { indexDocumentChunks, type IndexReport } from "../knowledge/index-document-chunks.js";
 import { chunkDocument } from "../knowledge/chunk-document.js";
-import { parseKnowledgeDocument } from "../knowledge/parse-document.js";
+import { extractPdf, PdfExtractionError } from "../knowledge/extract-pdf.js";
+import { parseDocumentMetadata, parseKnowledgeDocument, toKnowledgeDocument } from "../knowledge/parse-document.js";
 import type { Logger } from "../observability/logger.js";
 import type { KnowledgeChunkRepository } from "../repositories/knowledge-chunk-repository.js";
 import type { KnowledgeDocumentRecord, KnowledgeDocumentRepository } from "../repositories/knowledge-document-repository.js";
@@ -50,16 +51,19 @@ export class KnowledgeIngestionService {
     const embeddings = this.newEmbeddings();
     const usageBefore = embeddings.usage; // une instance partagée (le script) a déjà un compteur : on fait la différence
     try {
-      const doc = this.parse(record);
+      const doc = await this.parse(record);
       const chunks = chunkDocument(doc, { maxChars: MAX_CHARS });
       if (chunks.length === 0) throw new DocumentRejectedError("Le document ne contient aucun texte à indexer");
 
       const report = await indexDocumentChunks(doc.id, chunks, this.chunks, embeddings);
-      const current = await this.documents.markIndexed(record.id, record.contentHash, chunks.length);
       const usageAfter = embeddings.usage;
       const tokens = usageAfter.tokens - usageBefore.tokens;
       const costUsd =
         usageAfter.costUsd === undefined || usageBefore.costUsd === undefined ? undefined : usageAfter.costUsd - usageBefore.costUsd;
+      // 5.4b-2 : le rapport est ENREGISTRÉ avec le document (avant : seulement dans les logs), pour l'écran d'admin.
+      const current = await this.documents.markIndexed(record.id, record.contentHash, chunks.length, {
+        ...report, tokens, costUsd: costUsd ?? null, durationMs: Math.round(performance.now() - started), embeddingModel: embeddings.model,
+      });
       // Le coût se mesure LÀ OÙ le travail se fait : avec une file, ce n'est plus dans le script qu'on lance.
       this.logger.info(
         { event: "kb.document.indexed", documentId, tenantId: record.tenantId, chunks: chunks.length, ...report,
@@ -94,15 +98,15 @@ export class KnowledgeIngestionService {
   }
 
   // Les octets en base → un KnowledgeDocument vérifié. Toute erreur ici est DÉFINITIVE.
-  private parse(record: KnowledgeDocumentRecord): KnowledgeDocument {
-    // Un fichier enregistré par un éditeur Windows commence souvent par un BOM (U+FEFF), invisible :
-    // sans le retirer, l'en-tête « --- » n'est plus en début de fichier et le document est refusé.
-    const raw = record.content.toString("utf8").replace(/^\uFEFF/, "");
+  private async parse(record: KnowledgeDocumentRecord): Promise<KnowledgeDocument> {
     let doc: KnowledgeDocument;
     try {
-      doc = parseKnowledgeDocument(raw, record.filename);
+      doc = record.contentType === "application/pdf" ? await this.parsePdf(record) : this.parseMarkdown(record);
     } catch (error) {
-      throw new DocumentRejectedError(error instanceof Error ? error.message : String(error));
+      // Un PDF scanné, abîmé ou trop long donnera la même erreur demain : définitive, comme un en-tête invalide.
+      if (error instanceof DocumentRejectedError) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      throw new DocumentRejectedError(error instanceof PdfExtractionError ? `${record.filename} : ${message}` : message);
     }
     // L'en-tête doit dire la même chose que la ligne en base : un document ne change pas d'identité ni de tenant.
     if (doc.id !== record.id) throw new DocumentRejectedError(`${record.filename} : l'id de l'en-tête (${doc.id}) ne correspond pas`);
@@ -111,6 +115,21 @@ export class KnowledgeIngestionService {
     // On peut seulement restreindre : un document publié qui se déclare « forum » reste non fiable.
     if (record.origin === "upload" && record.publishedAt === null) return { ...doc, trust: "untrusted" };
     return doc;
+  }
+
+  private parseMarkdown(record: KnowledgeDocumentRecord): KnowledgeDocument {
+    // Un fichier enregistré par un éditeur Windows commence souvent par un BOM (U+FEFF), invisible :
+    // sans le retirer, l'en-tête « --- » n'est plus en début de fichier et le document est refusé.
+    return parseKnowledgeDocument(record.content.toString("utf8").replace(/^\uFEFF/, ""), record.filename);
+  }
+
+  // 5.3c : un PDF = ses métadonnées (colonne metadata, mêmes règles que l'en-tête d'un Markdown)
+  // + son texte converti en Markdown (5.3b). Ensuite, le chunker ne voit plus la différence.
+  private async parsePdf(record: KnowledgeDocumentRecord): Promise<KnowledgeDocument> {
+    if (!record.metadata) throw new DocumentRejectedError(`${record.filename} : métadonnées du PDF manquantes`);
+    const meta = parseDocumentMetadata(record.metadata, record.filename);
+    const pdf = await extractPdf(new Uint8Array(record.content));
+    return toKnowledgeDocument(meta, pdf.markdown);
   }
 }
 

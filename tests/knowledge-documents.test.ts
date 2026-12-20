@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { pino } from "pino";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
@@ -6,6 +7,7 @@ import type { Role } from "../src/auth/auth-context.js";
 import { JwtTokenVerifier, signDevToken } from "../src/auth/jwt.js";
 import { FakeLlmProvider } from "../src/llm/fake-llm-provider.js";
 import { InMemoryTicketRepository } from "../src/repositories/ticket-repository.js";
+import { MAX_UPLOAD_BYTES } from "../src/routes/knowledge-document-routes.js";
 import { AskService } from "../src/services/ask-service.js";
 import { KnowledgeDocumentService } from "../src/services/knowledge-document-service.js";
 import { TicketService } from "../src/services/ticket-service.js";
@@ -14,7 +16,7 @@ import { TicketSummaryStreamService } from "../src/services/ticket-summary-strea
 import { unusedAgentService } from "./helpers/agent.js";
 import { unusedApprovalService } from "./helpers/approvals.js";
 import { StubRetriever } from "./helpers/ask.js";
-import { InMemoryDocumentRepository, RecordingQueue } from "./helpers/knowledge.js";
+import { InMemoryChunkRepository, InMemoryDocumentRepository, RecordingQueue } from "./helpers/knowledge.js";
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";
 
@@ -36,6 +38,7 @@ updated_at: 2026-09-15
 
 function buildApp() {
   const documents = new InMemoryDocumentRepository();
+  const chunks = new InMemoryChunkRepository();
   const queue = new RecordingQueue();
   const ticketService = new TicketService(new InMemoryTicketRepository());
   const llm = new FakeLlmProvider();
@@ -46,11 +49,11 @@ function buildApp() {
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, llm),
     askService: new AskService(new StubRetriever([]), llm, llm),
     agentService: unusedAgentService(),
-    knowledgeDocumentService: new KnowledgeDocumentService(documents, queue, pino({ level: "silent" })),
+    knowledgeDocumentService: new KnowledgeDocumentService(documents, queue, pino({ level: "silent" }), chunks),
     tokenVerifier: new JwtTokenVerifier(SECRET),
     logger: pino({ level: "silent" }),
   });
-  return { app, documents, queue };
+  return { app, documents, queue, chunks };
 }
 
 async function as(userId: string, role: Role = "admin", tenantId = "factura") {
@@ -107,12 +110,77 @@ describe("POST /knowledge/documents (import)", () => {
     expect((await upload(app, markdown(), "tarifs.pdf")).status).toBe(400);
   });
 
+  it("409 : un document du dépôt Git ne peut pas être écrasé par un import web (5.3d)", async () => {
+    const { app, documents, queue } = buildApp();
+    await documents.save({
+      id: "factura/tarifs", tenantId: "factura", filename: "tarifs.md", contentType: "text/markdown", metadata: null,
+      content: Buffer.from(markdown()), contentHash: "git", uploadedBy: "kb:import", origin: "repository",
+    });
+
+    const res = await upload(app, markdown());
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/géré dans le dépôt Git/);
+    expect((await documents.findById("factura/tarifs"))?.origin).toBe("repository");
+    expect(queue.enqueued).toEqual([]);
+  });
+
   it("413 : fichier trop volumineux, coupé pendant la réception", async () => {
     const { app } = buildApp();
 
-    const res = await upload(app, markdown() + "x".repeat(2 * 1024 * 1024));
+    const res = await upload(app, markdown() + "x".repeat(MAX_UPLOAD_BYTES));
 
     expect(res.status).toBe(413);
+  });
+});
+
+describe("5.3c-2 : import d'un PDF", () => {
+  const grille = () => readFile("data/kb/factura/pdf/grille-tarifaire-2026.pdf");
+  const uploadPdf = async (app: ReturnType<typeof buildApp>["app"], bytes: Buffer, fields: Record<string, string> = {}) => {
+    let req = request(app).post("/knowledge/documents").set(await as("admin-1"));
+    for (const [key, value] of Object.entries(fields)) req = req.field(key, value);
+    return req.attach("file", bytes, "Grille Tarifaire 2026.pdf");
+  };
+
+  it("202 : le serveur construit l'étiquette (tenant du jeton, id du nom, titre du PDF), audience « internal » par défaut", async () => {
+    const { app, documents, queue } = buildApp();
+
+    const res = await uploadPdf(app, await grille());
+
+    expect(res.status).toBe(202);
+    expect(res.body.document).toMatchObject({ id: "factura/pdf/grille-tarifaire-2026", contentType: "application/pdf", publication: "pending_review" });
+    expect((await documents.findById("factura/pdf/grille-tarifaire-2026"))?.metadata).toMatchObject({
+      tenant: "factura", title: "Grille tarifaire Factura 2026", audience: "internal",
+    });
+    expect(queue.enqueued).toEqual(["factura/pdf/grille-tarifaire-2026"]);
+  });
+
+  it("l'admin choisit « public » ; changer seulement l'audience réindexe (l'empreinte couvre l'étiquette)", async () => {
+    const { app, documents, queue } = buildApp();
+    await uploadPdf(app, await grille());
+
+    const res = await uploadPdf(app, await grille(), { audience: "public" });
+
+    expect(res.status).toBe(202);
+    expect((await documents.findById("factura/pdf/grille-tarifaire-2026"))?.metadata?.audience).toBe("public");
+    expect(queue.enqueued).toHaveLength(2);
+  });
+
+  it("un nom de fichier accentué arrive en UTF-8 (multer : defParamCharset) → id sans accent", async () => {
+    const { app } = buildApp();
+
+    const res = await request(app).post("/knowledge/documents").set(await as("admin-1")).attach("file", await grille(), "Contrat Démo (v2).pdf");
+
+    expect(res.body.document).toMatchObject({ id: "factura/pdf/contrat-demo-v2", filename: "Contrat Démo (v2).pdf" });
+  });
+
+  it("400 : un faux PDF (mauvais « nombre magique »), un PDF abîmé, une audience inconnue", async () => {
+    const { app, queue } = buildApp();
+
+    expect((await uploadPdf(app, Buffer.from("pas un pdf"))).body.error).toMatch(/pas un vrai fichier PDF/);
+    expect((await uploadPdf(app, Buffer.from("%PDF-1.4 tronqué"))).status).toBe(400);
+    expect((await uploadPdf(app, await grille(), { audience: "tout-le-monde" })).status).toBe(400);
+    expect(queue.enqueued).toEqual([]);
   });
 });
 
@@ -236,5 +304,48 @@ describe("GET /knowledge/documents : pagination et filtres (5.2d)", () => {
     expect((await request(app).get("/knowledge/documents?after=a&before=b").set(auth)).status).toBe(400);
     expect((await request(app).get("/knowledge/documents?limit=1000").set(auth)).status).toBe(400);
     expect((await request(app).get("/knowledge/documents?filter=hack").set(auth)).status).toBe(400);
+  });
+});
+
+describe("5.4a : GET /knowledge/documents/:id/chunks (explorateur)", () => {
+  // 12 chunks : de quoi vérifier qu'on trie sur le NOMBRE (#2 avant #10), pas sur le texte de l'id.
+  async function withChunks() {
+    const built = buildApp();
+    await upload(built.app, markdown());
+    await built.chunks.upsert(
+      Array.from({ length: 12 }, (_, i) => ({
+        chunk: {
+          id: `factura/tarifs#${i}`, documentId: "factura/tarifs", tenantId: "factura", audience: "public" as const,
+          trust: "untrusted" as const, title: "Tarifs", section: `Tarifs > Partie ${i}`, text: `texte ${i}`,
+        },
+        contentHash: `h${i}`, embeddingModel: "m", embedding: [],
+      })),
+    );
+    return built;
+  }
+  const url = "/knowledge/documents/factura%2Ftarifs/chunks";
+
+  it("200 : les chunks dans l'ordre du texte, par pages, y compris non publiés", async () => {
+    const { app } = await withChunks();
+
+    const first = await request(app).get(`${url}?limit=5`).set(await as("admin-2"));
+    expect(first.status).toBe(200);
+    expect(first.body.total).toBe(12);
+    expect(first.body.items.map((c: { position: number }) => c.position)).toEqual([0, 1, 2, 3, 4]);
+    expect(first.body.items[0]).toMatchObject({ id: "factura/tarifs#0", section: "Tarifs > Partie 0", trust: "untrusted" });
+
+    const second = await request(app).get(`${url}?limit=5&after=${first.body.nextCursor}`).set(await as("admin-2"));
+    const third = await request(app).get(`${url}?limit=5&after=${second.body.nextCursor}`).set(await as("admin-2"));
+    expect(second.body.items.map((c: { position: number }) => c.position)).toEqual([5, 6, 7, 8, 9]);
+    expect(third.body.items.map((c: { position: number }) => c.position)).toEqual([10, 11]);
+    expect(third.body.nextCursor).toBeNull();
+  });
+
+  it("403 pour un agent, 404 pour un autre tenant, 400 pour un curseur inventé", async () => {
+    const { app } = await withChunks();
+
+    expect((await request(app).get(url).set(await as("agent-1", "agent"))).status).toBe(403);
+    expect((await request(app).get(url).set(await as("admin-9", "admin", "stocky"))).status).toBe(404);
+    expect((await request(app).get(`${url}?after=pas-un-curseur`).set(await as("admin-2"))).status).toBe(400);
   });
 });

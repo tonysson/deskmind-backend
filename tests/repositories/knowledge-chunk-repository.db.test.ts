@@ -36,7 +36,7 @@ class TestChunkRepository extends PgKnowledgeChunkRepository {
     for (const { chunk } of rows) {
       await this.client.query(
         `INSERT INTO knowledge_documents (id, tenant_id, filename, content_type, content, content_hash, status, uploaded_by, origin)
-        VALUES ($1, $2, 'test.md', 'text/markdown', '', 'h', 'indexed', 'test', 'repository') ON CONFLICT (id) DO NOTHING`,
+         VALUES ($1, $2, 'test.md', 'text/markdown', '', 'h', 'indexed', 'test', 'repository') ON CONFLICT (id) DO NOTHING`,
         [chunk.documentId, chunk.tenantId],
       );
     }
@@ -228,5 +228,30 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
     expect(await repo.findById("forum#0", "factura", ["public"])).toBeNull(); // non fiable : jamais
     expect(await repo.findById("stocky#0", "factura", ["public"])).toBeNull(); // autre tenant
     expect(await repo.findById("absent#0", "factura", ["public"])).toBeNull();
+  });
+
+  it("listByDocument : dans l'ordre NUMÉRIQUE (#2 avant #10), non fiables compris, jamais pour un autre tenant (5.4a)", async () => {
+    const ids = [10, 2, 0, 11, 1].map((n) => `g#${n}`);
+    await repo.upsert(ids.map((id, i) => stored(id, vec(i), { trust: id === "g#2" ? "untrusted" : "trusted" })));
+
+    const first = await repo.listByDocument("factura/g", "factura", -1, 3);
+    const rest = await repo.listByDocument("factura/g", "factura", 2, 3);
+
+    expect(first.total).toBe(5);
+    expect(first.chunks.map((c) => c.position)).toEqual([0, 1, 2, 10]); // limit + 1 : « il y a une suite »
+    expect(first.chunks[2]?.chunk.trust).toBe("untrusted");
+    expect(rest.chunks.map((c) => c.chunk.id)).toEqual(["g#10", "g#11"]);
+    expect((await repo.listByDocument("factura/g", "stocky", -1, 3)).total).toBe(0); // le bon id, le mauvais tenant : rien
+  });
+
+  it("updateLabels change audience et trust, garde le vecteur et son empreinte (5.4b-3)", async () => {
+    await repo.upsert([{ ...stored("e#0", vec(4)), embeddingHash: "vh-1" }]);
+
+    await repo.updateLabels([{ chunk: { ...stored("e#0", vec(4)).chunk, audience: "internal", trust: "untrusted" }, contentHash: "row-2" }]);
+
+    expect((await repo.fingerprints("factura/e")).get("e#0")).toEqual({ contentHash: "row-2", embeddingModel: "test-model", embeddingHash: "vh-1" });
+    const { rows } = await client.query("SELECT audience, trust, embedding <=> $1 AS distance FROM knowledge_chunks WHERE id = 'e#0'", [`[${vec(4).join(",")}]`]);
+    expect(rows[0]).toMatchObject({ audience: "internal", trust: "untrusted" });
+    expect(Number(rows[0].distance)).toBeCloseTo(0); // le même vecteur
   });
 });

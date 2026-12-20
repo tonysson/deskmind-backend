@@ -1,0 +1,115 @@
+// DeskMind : voir ce que le modèle lit (leçon 5, étape 5.4). Complète deskmind-rag.c4 et deskmind-ingestion.c4.
+// Deux outils d'admin : l'EXPLORATEUR de chunks (relire avant de publier, rapport de coût)
+// et le BAC À SABLE (une question, trois moteurs côte à côte). Plus l'idée clé de 5.4b-3 :
+// un vecteur ne dépend que du TEXTE, donc publier (changer trust) ne coûte plus aucun embedding.
+
+model {
+
+  extend deskmind.front {
+
+    chunkExplorer = component 'Explorateur de chunks' {
+      technology 'routes/knowledge_.$documentId.tsx, ChunkExplorer.tsx, useInfiniteQuery (5.4b)'
+      description 'Les chunks d’un document dans l’ordre du texte (« Charger plus »). Pastilles, rapport en tuiles (zéros atténués, vert quand 0 token), barre de taille (orange < 200, rouge > 1 200 caractères), repli « Voir tout ». Le bouton « J’ai relu : publier » vit ICI.'
+    }
+    searchSandbox = component 'Bac à sable' {
+      technology 'routes/knowledge_.sandbox.tsx, SearchSandbox.tsx (5.4c-2)'
+      description 'Une question, 3 colonnes (Mots, Sens, Hybride), rangs croisés et survol. La question et le mode vivent dans l’URL ; le résultat est une query (clé = mode + question) : au retour, il sort du cache, 0 embedding repayé.'
+    }
+  }
+
+  extend deskmind.backend {
+
+    searchSandboxController = component 'search-sandbox-controller' {
+      technology 'POST /knowledge/search-sandbox, zod (5.4c-1)'
+      description 'query 1 à 500 caractères, scope all | public. Le filtre vient du JETON (knowledgeFilterFor, la même policy que /ask) : la requête peut restreindre l’audience, jamais l’élargir. POST : la question n’est pas dans les logs du serveur.'
+    }
+    searchSandboxService = component 'SearchSandboxService' {
+      technology 'services/search-sandbox-service.ts (5.4c-1)'
+      description 'Admin ? (avant de payer) → UN embedding de la question → 3 recherches SQL en parallèle (Promise.all), chacune chronométrée. Dépend seulement de Pick<KnowledgeChunkRepository, 3 recherches>. Documents publiés seulement, comme /ask.'
+    }
+  }
+
+  // Relire et publier
+  kbAdmin -> chunkExplorer 'ouvre un document « À relire »'
+  chunkExplorer -> deskmind.backend.docController 'GET /knowledge/documents/:id/chunks?after=…&limit=20 (5.4a)' {
+    technology 'HTTPS, curseur = position en base64url'
+  }
+  deskmind.backend.docController -> deskmind.backend.docService 'listChunks : admin ? document de son tenant ?'
+  deskmind.backend.docService -> deskmind.backend.chunkRepository 'listByDocument : TOUS les chunks (même untrusted), tri sur le suffixe #n'
+  chunkExplorer -> deskmind.backend.docController 'POST :id/publish (4 yeux)'
+
+  // Le bac à sable
+  kbAdmin -> searchSandbox 'tape une question, choisit « voir comme un agent / un client »'
+  searchSandbox -> deskmind.backend.authenticate 'POST /knowledge/search-sandbox + JWT admin' {
+    technology 'HTTPS, JSON'
+  }
+  deskmind.backend.authenticate -> searchSandboxController 'identité prouvée'
+  searchSandboxController -> searchSandboxService 'question + filtre (tenant, audiences)'
+  searchSandboxService -> deskmind.backend.knowledgeAdminPolicy 'admin ?'
+  searchSandboxService -> deskmind.backend.embeddingProvider 'embedQueries : 1 seul appel'
+  searchSandboxService -> deskmind.backend.chunkRepository 'searchByText ∥ searchByVector ∥ searchHybrid'
+}
+
+views {
+
+  view adminKb {
+    title 'Outils d’admin : explorateur et bac à sable'
+    description 'Relire ce que le modèle lira avant de publier, puis vérifier ce que la recherche lui donnerait.'
+    include kbAdmin, deskmind.front, chunkExplorer, searchSandbox
+    include deskmind.backend.authenticate, deskmind.backend.docController, deskmind.backend.docService, deskmind.backend.knowledgeAdminPolicy
+    include searchSandboxController, searchSandboxService
+    include deskmind.backend.chunkRepository, deskmind.backend.embeddingProvider
+    include deskmind.worker, deskmind.worker.ingestionService, deskmind.worker.indexChunks
+    include deskmind.db, openaiEmbeddings
+  }
+
+  dynamic view relirePublier {
+    title 'Relire, publier, et ne rien repayer (5.4b à 5.4b-3)'
+    description 'Publier ne change que trust : les vecteurs restent bons. Mesuré chez Teyi : 5 ré-étiquetés, 0 token, 43 ms (avant : 480 tokens, 545 ms).'
+
+    kbAdmin -> chunkExplorer 'admin-2 ouvre procedure-onboarding-enterprise.pdf (importé par admin-1)'
+    chunkExplorer -> deskmind.backend.docController 'GET /knowledge/documents/:id/chunks'
+    deskmind.backend.docController -> deskmind.backend.docService 'listChunks(admin-2, id)'
+    deskmind.backend.docService -> deskmind.backend.chunkRepository 'listByDocument : 5 chunks, « pas encore lu par le modèle »'
+    kbAdmin -> chunkExplorer 'relit les 5 chunks (tableau, taille), clique « J’ai relu : publier »'
+    chunkExplorer -> deskmind.backend.docController 'POST :id/publish'
+    deskmind.backend.docController -> deskmind.backend.docService 'publish : 4 yeux OK → enqueue(id)'
+    deskmind.worker.ingestionService -> deskmind.worker.indexChunks 'mêmes 5 chunks, trust = trusted'
+    deskmind.worker.indexChunks -> deskmind.backend.chunkRepository 'fingerprints : embedding_hash identique, content_hash différent'
+    deskmind.worker.indexChunks -> deskmind.backend.chunkRepository 'updateLabels(5) : UPDATE audience, trust, content_hash. Aucun appel à OpenAI'
+    deskmind.worker.ingestionService -> deskmind.backend.docService 'markIndexed(run) : { relabeled: 5, tokens: 0, costUsd: 0 }, total inchangé (480)'
+    chunkExplorer -> kbAdmin 'tuiles Tokens et Coût en vert : « Aucun appel à OpenAI »'
+  }
+
+  dynamic view empreintes {
+    title 'Deux empreintes, trois cas par chunk (5.4b-3)'
+    description 'embedding_hash = sha256(titre + section + texte) : faut-il PAYER ? content_hash = texte + tenant + audience + trust : faut-il ÉCRIRE ?'
+
+    deskmind.worker.indexChunks -> deskmind.backend.chunkRepository 'fingerprints(document)'
+    deskmind.worker.indexChunks -> deskmind.worker.indexChunks 'même embedding_hash ET même content_hash → keep (rien)'
+    deskmind.worker.indexChunks -> deskmind.backend.chunkRepository 'même embedding_hash, content_hash différent → relabel (UPDATE, 0 token)'
+    deskmind.worker.indexChunks -> deskmind.backend.embeddingProvider 'embedding_hash différent ou NULL (avant la migration) → embed (on paie)'
+    deskmind.backend.embeddingProvider -> openaiEmbeddings 'seulement les textes nouveaux ou modifiés'
+    deskmind.worker.indexChunks -> deskmind.backend.chunkRepository 'upsert (avec embedding_hash) ; supprime les chunks disparus'
+  }
+
+  dynamic view bacASable {
+    title 'Le bac à sable : 1 embedding, 3 recherches en parallèle (5.4c)'
+    description 'Mesuré chez Teyi : embedding 1 275 ms, SQL 47 à 97 ms. L’embedding domine ; on attend la requête SQL la plus lente, pas la somme.'
+
+    kbAdmin -> searchSandbox '« Comment corriger un rejet de facture pour TVA manquante ? », voir comme un agent'
+    searchSandbox -> searchSandbox 'l’URL devient ?q=…&scope=all ; la query (mode, question) n’est pas en cache'
+    searchSandbox -> deskmind.backend.authenticate 'POST /knowledge/search-sandbox'
+    deskmind.backend.authenticate -> searchSandboxController 'tenant factura, rôle admin'
+    searchSandboxController -> searchSandboxService 'filtre : public + internal (scope all)'
+    searchSandboxService -> deskmind.backend.knowledgeAdminPolicy 'admin ? oui (sinon 403, AVANT de payer)'
+    searchSandboxService -> deskmind.backend.embeddingProvider 'embedQueries([question]) : 1 seul appel'
+    deskmind.backend.embeddingProvider -> openaiEmbeddings 'text-embedding-3-small, 1 275 ms'
+    searchSandboxService -> deskmind.backend.chunkRepository 'searchByText (mots, ts_rank), 47 ms'
+    searchSandboxService -> deskmind.backend.chunkRepository 'searchByVector (sens, cosinus), même vecteur, 97 ms'
+    searchSandboxService -> deskmind.backend.chunkRepository 'searchHybrid (RRF, 50 candidats par moteur), même vecteur, 97 ms'
+    deskmind.backend.chunkRepository -> deskmind.db 'les 3 : tenant + audience + trust = trusted, DANS la requête, avant le classement'
+    searchSandboxController -> searchSandbox '3 × 5 chunks : rang, score (échelles différentes !), durée'
+    kbAdmin -> searchSandbox 'survole creer-une-facture#2 : Mots #1 · Hybride #1 ; ouvre son document, revient : servi par le cache'
+  }
+}

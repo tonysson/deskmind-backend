@@ -1,4 +1,6 @@
 // Usage : npm run kb:import [-- dossier] [--async]       (dossier par défaut : data/kb)
+// 5.3c : + les PDF. Un PDF n'a pas d'en-tête : ses métadonnées sont dans un fichier « <nom>.meta.yaml » à côté
+// (même format que l'en-tête d'un Markdown). Pas de .meta.yaml → le PDF est refusé.
 // 5.1b : remplace kb:index. Chaque fichier .md devient un DOCUMENT en base (table knowledge_documents),
 // puis il est indexé document par document.
 // 5.1c : avec --async, le script ne fait que DÉPOSER les tâches et rend la main : c'est le worker qui indexe.
@@ -11,7 +13,8 @@ import { PgBoss } from "pg-boss";
 import { createPool, databaseUrlFromEnv } from "../src/db/pool.js";
 import { OpenAiEmbeddingProvider } from "../src/embeddings/openai-embedding-provider.js";
 import { PgBossIndexingQueue } from "../src/jobs/indexing-queue.js";
-import { parseKnowledgeDocument } from "../src/knowledge/parse-document.js";
+import { parse as parseYaml } from "yaml";
+import { parseDocumentMetadata, parseKnowledgeDocument } from "../src/knowledge/parse-document.js";
 import { createLogger } from "../src/observability/logger.js";
 import { PgKnowledgeChunkRepository } from "../src/repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "../src/repositories/knowledge-document-repository.js";
@@ -32,13 +35,41 @@ const ingestion = new KnowledgeIngestionService(
   createLogger({ ...process.env, LOG_LEVEL: "warn" }), // le tableau ci-dessous suffit ; on garde les avertissements
 );
 
-const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
+const sha256 = (...parts: (Buffer | string)[]) => {
+  const hash = createHash("sha256");
+  for (const part of parts) hash.update(part);
+  return hash.digest("hex");
+};
+
+// Ce qu'il faut pour enregistrer un fichier : son identité, son type, et (PDF) ses métadonnées.
+interface Prepared {
+  id: string;
+  tenantId: string;
+  contentType: "text/markdown" | "application/pdf";
+  metadata: ReturnType<typeof parseDocumentMetadata> | null;
+  contentHash: string;
+}
+
+async function prepare(file: string, name: string, content: Buffer): Promise<Prepared> {
+  if (file.endsWith(".pdf")) {
+    const metaFile = file.replace(/\.pdf$/, ".meta.yaml");
+    const raw = await readFile(metaFile, "utf8").catch(() => {
+      throw new Error(`métadonnées manquantes : crée ${path.basename(metaFile)} à côté du PDF`);
+    });
+    const metadata = parseDocumentMetadata(parseYaml(raw), path.basename(metaFile));
+    // L'empreinte couvre le PDF ET ses métadonnées : changer seulement l'audience doit aussi réindexer.
+    return { id: metadata.id, tenantId: metadata.tenant, contentType: "application/pdf", metadata, contentHash: sha256(content, JSON.stringify(metadata)) };
+  }
+  // Il faut l'id et le tenant pour créer la ligne : on lit l'en-tête une 1re fois ici.
+  const { id, tenantId } = parseKnowledgeDocument(content.toString("utf8").replace(/^\uFEFF/, ""), name);
+  return { id, tenantId, contentType: "text/markdown", metadata: null, contentHash: sha256(content) };
+}
 
 try {
   const queue = boss ? await PgBossIndexingQueue.create(await boss.start()) : undefined;
   const entries = await readdir(dir, { recursive: true, withFileTypes: true });
   const files = entries
-    .filter((e) => e.isFile() && e.name.endsWith(".md"))
+    .filter((e) => e.isFile() && (e.name.endsWith(".md") || e.name.endsWith(".pdf")))
     .map((e) => path.join(e.parentPath, e.name))
     .sort();
 
@@ -49,20 +80,19 @@ try {
     const name = path.relative(dir, file);
     const content = await readFile(file);
 
-    // Il faut l'id et le tenant pour créer la ligne : on lit l'en-tête une 1re fois ici.
-    let id: string;
-    let tenantId: string;
+    let prepared: Prepared;
     try {
-      ({ id, tenantId } = parseKnowledgeDocument(content.toString("utf8").replace(/^\uFEFF/, ""), name));
+      prepared = await prepare(file, name, content);
     } catch (error) {
       counts.failed++;
       console.log(`✗ ${name} : ${error instanceof Error ? error.message : error}`);
       continue;
     }
 
+    const { id, tenantId, contentType, metadata, contentHash } = prepared;
     const saved = await documents.save({
-      id, tenantId, filename: path.basename(file), contentType: "text/markdown",
-      content, contentHash: sha256(content), uploadedBy: "kb:import",
+      id, tenantId, filename: path.basename(file), contentType, metadata,
+      content, contentHash, uploadedBy: "kb:import", origin: "repository",
     });
     if (!saved.changed && saved.status === "indexed") {
       counts.unchanged++;

@@ -1,4 +1,6 @@
 import type {
+  ChunkLabels,
+  DocumentChunksPage,
   IndexedFingerprint,
   KnowledgeChunkRepository,
   ScoredChunk,
@@ -10,6 +12,7 @@ import type {
   DocumentFilter,
   DocumentPage,
   DocumentPageQuery,
+  IndexRun,
   KnowledgeDocumentRecord,
   KnowledgeDocumentRepository,
   KnowledgeDocumentSummary,
@@ -25,11 +28,20 @@ export class InMemoryChunkRepository implements KnowledgeChunkRepository {
     return new Map(
       [...this.rows]
         .filter(([, r]) => r.chunk.documentId === documentId)
-        .map(([id, r]) => [id, { contentHash: r.contentHash, embeddingModel: r.embeddingModel }]),
+        .map(([id, r]) => [id, { contentHash: r.contentHash, embeddingModel: r.embeddingModel, embeddingHash: r.embeddingHash ?? null }]),
     );
   }
   async upsert(rows: StoredChunk[]): Promise<void> {
     for (const row of rows) this.rows.set(row.chunk.id, row);
+  }
+  // 5.4b-3 : l'étiquette change, le vecteur (et son empreinte) reste. On COMPTE les appels, pour les tests.
+  relabelCalls = 0;
+  async updateLabels(rows: ChunkLabels[]): Promise<void> {
+    this.relabelCalls += rows.length;
+    for (const { chunk, contentHash } of rows) {
+      const before = this.rows.get(chunk.id);
+      if (before) this.rows.set(chunk.id, { ...before, chunk: { ...before.chunk, audience: chunk.audience, trust: chunk.trust }, contentHash });
+    }
   }
   async deleteDocumentChunksExcept(documentId: string, keepIds: string[]): Promise<number> {
     const toDelete = [...this.rows]
@@ -40,6 +52,13 @@ export class InMemoryChunkRepository implements KnowledgeChunkRepository {
   }
   async searchHybrid(): Promise<ScoredChunk[]> {
     return [];
+  }
+  async listByDocument(documentId: string, tenantId: string, afterPosition: number, limit: number): Promise<DocumentChunksPage> {
+    const all = [...this.rows.values()]
+      .filter((r) => r.chunk.documentId === documentId && r.chunk.tenantId === tenantId)
+      .map((r) => ({ chunk: r.chunk, position: Number(r.chunk.id.split("#").pop()) }))
+      .sort((a, b) => a.position - b.position);
+    return { chunks: all.filter((c) => c.position > afterPosition).slice(0, limit + 1), total: all.length };
   }
   async searchByText(): Promise<ScoredChunk[]> {
     return [];
@@ -60,9 +79,11 @@ export class InMemoryDocumentRepository implements KnowledgeDocumentRepository {
       return { changed: false, status: before.status };
     }
     this.rows.set(doc.id, {
-      ...doc, status: "queued", error: null, chunkCount: before?.chunkCount ?? null,
+      ...doc, metadata: doc.metadata ?? null, status: "queued", error: null, chunkCount: before?.chunkCount ?? null,
       publishedBy: null, publishedAt: null, // un nouveau contenu efface la publication
       updatedAt: new Date(), indexedAt: before?.indexedAt ?? null,
+      indexReport: before?.indexReport ?? null,
+      embeddingTokensTotal: before?.embeddingTokensTotal ?? 0, embeddingCostUsdTotal: before?.embeddingCostUsdTotal ?? 0,
     });
     return { changed: true, status: "queued" };
   }
@@ -72,8 +93,13 @@ export class InMemoryDocumentRepository implements KnowledgeDocumentRepository {
   async markProcessing(id: string, contentHash: string): Promise<boolean> {
     return this.update(id, contentHash, { status: "processing", error: null });
   }
-  async markIndexed(id: string, contentHash: string, chunkCount: number): Promise<boolean> {
-    return this.update(id, contentHash, { status: "indexed", error: null, chunkCount, indexedAt: new Date() });
+  async markIndexed(id: string, contentHash: string, chunkCount: number, run?: IndexRun): Promise<boolean> {
+    const row = this.rows.get(id);
+    return this.update(id, contentHash, {
+      status: "indexed", error: null, chunkCount, indexedAt: new Date(), indexReport: run ?? null,
+      embeddingTokensTotal: (row?.embeddingTokensTotal ?? 0) + (run?.tokens ?? 0),
+      embeddingCostUsdTotal: (row?.embeddingCostUsdTotal ?? 0) + (run?.costUsd ?? 0),
+    });
   }
   async markFailed(id: string, contentHash: string, error: string): Promise<boolean> {
     return this.update(id, contentHash, { status: "failed", error });
@@ -102,7 +128,7 @@ export class InMemoryDocumentRepository implements KnowledgeDocumentRepository {
     const first = pageRows[0];
     const backward = cursor?.direction === "before";
     return {
-      items: pageRows.map(({ content: _content, ...summary }): KnowledgeDocumentSummary => summary),
+      items: pageRows.map(({ content: _content, metadata: _metadata, ...summary }): KnowledgeDocumentSummary => summary),
       nextKey: backward || hasMore ? keyOf(pageRows.at(-1)) : null,
       prevKey: backward ? (hasMore ? keyOf(first) : null) : cursor ? keyOf(first) : null,
       total: matching.length,

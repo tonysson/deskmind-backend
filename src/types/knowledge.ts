@@ -34,3 +34,18 @@ export interface KnowledgeChunk {
   section: string; // chemin des titres, ex. "Plans et tarifs Factura > Comparatif des plans"
   text: string;
 }
+
+// 5.3c : les métadonnées d'un document, telles qu'écrites dans l'en-tête d'un Markdown OU dans le fichier
+// « .meta.yaml » posé à côté d'un PDF (un PDF n'a pas d'en-tête). Même format, mêmes règles.
+export interface DocumentMetadata {
+  id: string;
+  tenant: string;
+  title: string;
+  product: string;
+  version: string;
+  audience: Audience;
+  source: KnowledgeSource;
+  trust?: Trust;
+  lang: string;
+  updated_at: string;
+}

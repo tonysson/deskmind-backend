@@ -1,0 +1,9 @@
+# 5.3c : les métadonnées du PDF voisin (un PDF n'a pas d'en-tête). Même format que l'en-tête d'un Markdown.
+id: factura/pdf/contrat-enterprise-type
+tenant: factura
+title: Contrat Enterprise type
+product: core
+version: "2026"
+audience: public
+lang: fr
+updated_at: 2026-11-29

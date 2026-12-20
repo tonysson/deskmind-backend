@@ -1,0 +1,82 @@
+// DeskMind : les 5 façons de chercher (leçon 2) et l'éval qui les compare (2.4, 5.3d).
+// Fait partie du même modèle que deskmind-rag.c4. Aperçu : npx likec4 start docs
+
+model {
+
+  extend deskmind.backend {
+
+    retrieverInterface = component 'Retriever (interface)' {
+      technology 'src/retrieval/retriever.ts'
+      description 'search(question, filtre, k) → chunks classés. Tous les modes la respectent : on change de moteur sans toucher AskService ni l’éval.'
+    }
+    createRetriever = component 'createRetriever(mode)' {
+      technology 'src/retrieval/create-retriever.ts'
+      description 'Fabrique le bon moteur à partir du nom du mode : keyword | vector | pgvector | pgkeyword | hybrid'
+    }
+
+    keywordRetriever = component 'KeywordRetriever · keyword' {
+      technology 'BM25 maison, en mémoire (2.3)'
+      description 'Mots exacts, lit data/kb (sans les PDF). Sert de RÉFÉRENCE : la ligne « Comparé à keyword » de l’éval.'
+    }
+    vectorRetriever = component 'VectorRetriever · vector' {
+      technology 'embeddings OpenAI, en mémoire (2.5)'
+      description 'Le sens : cosinus entre le vecteur de la question et ceux des chunks. Recalcule tout à chaque lancement.'
+    }
+    pgVectorRetriever = component 'PgVectorRetriever · pgvector' {
+      technology 'pgvector, opérateur <=> (2.6)'
+      description 'Le sens, dans Postgres : les vecteurs sont stockés une fois pour toutes.'
+    }
+    pgKeywordRetriever = component 'PgKeywordRetriever · pgkeyword' {
+      technology 'tsvector french_unaccent + ts_rank (2.7b)'
+      description 'Les mots, dans Postgres, avec les racines : prélevé / prélèvement → prelev. Déterministe.'
+    }
+
+    evalScript = component 'eval-retrieval.ts' {
+      technology 'npm run eval:retrieval -- <mode>'
+      description 'Pose les 111 questions du golden set au moteur choisi, puis calcule recall@5 et MRR par type de question'
+    }
+    metrics = component 'retrieval-metrics.ts' {
+      technology 'src/evals, fonctions pures (2.4)'
+      description 'recallAtK : le bon document est-il dans le top 5 ? reciprocalRank : à quelle place (1, 1/2, 1/3…) ? mean → MRR'
+    }
+  }
+
+  goldenQa = database 'golden_qa.jsonl' {
+    technology 'data/eval'
+    description '111 questions annotées à la main : question, audience, documents attendus (expected_sources), type (factual, pdf, table…)'
+  }
+
+  // Les 5 moteurs respectent la même interface
+  deskmind.backend.keywordRetriever -> deskmind.backend.retrieverInterface 'implements'
+  deskmind.backend.vectorRetriever -> deskmind.backend.retrieverInterface 'implements'
+  deskmind.backend.pgVectorRetriever -> deskmind.backend.retrieverInterface 'implements'
+  deskmind.backend.pgKeywordRetriever -> deskmind.backend.retrieverInterface 'implements'
+  deskmind.backend.retriever -> deskmind.backend.retrieverInterface 'implements (mode hybrid = mots + sens, RRF)'
+
+  deskmind.backend.createRetriever -> deskmind.backend.retrieverInterface 'renvoie le moteur demandé'
+  deskmind.backend.askService -> deskmind.backend.retrieverInterface 'utilise hybrid en production'
+  deskmind.backend.evalScript -> deskmind.backend.createRetriever 'mode choisi en ligne de commande'
+  deskmind.backend.evalScript -> goldenQa 'lit les questions et les réponses attendues'
+  deskmind.backend.evalScript -> deskmind.backend.metrics 'note chaque question, puis fait la moyenne'
+
+  // Où chaque moteur va chercher
+  deskmind.backend.keywordRetriever -> deskmind.kb 'lit les Markdown'
+  deskmind.backend.vectorRetriever -> deskmind.kb 'lit les Markdown'
+  deskmind.backend.vectorRetriever -> openaiEmbeddings 'vecteurs de TOUS les chunks, à chaque lancement'
+  deskmind.backend.pgVectorRetriever -> deskmind.db 'ORDER BY embedding <=> vecteur'
+  deskmind.backend.pgKeywordRetriever -> deskmind.db 'search_vector @@ requête, ts_rank'
+  deskmind.backend.retriever -> deskmind.db 'les deux, fusion RRF, en une requête'
+}
+
+views {
+
+  view recherche of deskmind.backend {
+    title 'Les 5 modes de recherche et leur éval'
+    description 'Une interface (Retriever), cinq moteurs, un seul script d’éval pour les comparer avec les mêmes questions'
+    include deskmind.backend.retrieverInterface, deskmind.backend.createRetriever
+    include deskmind.backend.keywordRetriever, deskmind.backend.vectorRetriever, deskmind.backend.pgVectorRetriever,
+      deskmind.backend.pgKeywordRetriever, deskmind.backend.retriever
+    include deskmind.backend.askService, deskmind.backend.evalScript, deskmind.backend.metrics
+    include goldenQa, deskmind.kb, deskmind.db, openaiEmbeddings
+  }
+}
