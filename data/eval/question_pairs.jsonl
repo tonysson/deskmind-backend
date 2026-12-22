@@ -1,0 +1,31 @@
+{"id": "S-01", "same": true, "a": "Combien coûte le plan Pro ?", "b": "C'est quoi le tarif du Pro ?"}
+{"id": "S-02", "same": true, "a": "Combien coûte le plan Pro ?", "b": "prix pro svp"}
+{"id": "S-03", "same": true, "a": "Comment inviter un collègue sur mon compte ?", "b": "je veux ajouter un nouvel utilisateur, je fais comment ?"}
+{"id": "S-04", "same": true, "a": "Sous quel délai l'argent d'un paiement par carte arrive-t-il sur mon compte ?", "b": "mes clients ont payé par carte, je reçois les sous quand ?"}
+{"id": "S-05", "same": true, "a": "Combien de temps gardez-vous mes données après la résiliation ?", "b": "si je ferme mon compte, vous gardez mes données combien de temps ?"}
+{"id": "S-06", "same": true, "a": "L'essai gratuit dure combien de temps ?", "b": "j'ai combien de jours pour tester gratuitement ?"}
+{"id": "S-07", "same": true, "a": "Quels sont les frais Factura Pay pour une carte européenne ?", "b": "vous prenez combien de commission quand on me paie par carte française ?"}
+{"id": "S-08", "same": true, "a": "J'ai perdu mon téléphone, comment me connecter avec la 2FA ?", "b": "nouveau portable, je peux plus valider le code de connexion"}
+{"id": "S-09", "same": true, "a": "Combien coûte un utilisateur supplémentaire sur le plan Pro ?", "b": "on est en Pro, c'est combien pour ajouter une personne de plus ?"}
+{"id": "S-10", "same": true, "a": "Le SSO est-il disponible sur le plan Business ?", "b": "On est en Business, est-ce qu'on a droit au SSO ?"}
+{"id": "S-11", "same": true, "a": "Combien de requêtes API par jour avec le plan Pro ?", "b": "c'est quoi la limite journalière de l'API en Pro ?"}
+{"id": "S-12", "same": true, "a": "Combien de temps ai-je pour répondre à un litige ?", "b": "un client conteste son paiement, j'ai combien de jours pour envoyer mes preuves ?"}
+{"id": "S-13", "same": true, "a": "Quel rôle peut créer une clé API ?", "b": "qui a le droit de générer des clés API ?"}
+{"id": "S-14", "same": true, "a": "Quand un passage à un plan inférieur prend-il effet ?", "b": "si je descends de Business à Pro, ça change quand ?"}
+{"id": "S-15", "same": true, "a": "Combien coûte le plan Pro ?", "b": "How much is the Pro plan?"}
+{"id": "D-01", "same": false, "a": "Quel est le prix du plan Pro ?", "b": "Quel est le prix du plan Pro annuel ?", "why": "39 € par mois / 374,40 € par an"}
+{"id": "D-02", "same": false, "a": "Quel est le prix du plan Pro ?", "b": "Quel est le prix du plan Business ?", "why": "39 € / 89 €"}
+{"id": "D-03", "same": false, "a": "Le SSO est-il disponible sur le plan Business ?", "b": "Le SSO est-il disponible sur le plan Enterprise ?", "why": "non / oui"}
+{"id": "D-04", "same": false, "a": "Puis-je être remboursé de mon abonnement mensuel ?", "b": "Puis-je être remboursé de mon abonnement annuel ?", "why": "non / oui, au prorata, dans les 30 jours"}
+{"id": "D-05", "same": false, "a": "Combien coûte un utilisateur supplémentaire sur le plan Pro ?", "b": "Combien coûte un utilisateur supplémentaire sur le plan Business ?", "why": "6 € / 4 €"}
+{"id": "D-06", "same": false, "a": "Combien de requêtes API par jour avec le plan Pro ?", "b": "Combien de requêtes API par minute avec le plan Pro ?", "why": "1 000 / 60"}
+{"id": "D-07", "same": false, "a": "Quels sont les frais pour une carte émise en Europe ?", "b": "Quels sont les frais pour une carte émise hors Europe ?", "why": "1,4 % + 0,25 € / 2,9 % + 0,25 €"}
+{"id": "D-08", "same": false, "a": "Sous quel délai reçois-je un paiement par carte ?", "b": "Sous quel délai reçois-je un paiement par prélèvement SEPA ?", "why": "2 jours ouvrés / 5 jours ouvrés"}
+{"id": "D-09", "same": false, "a": "Les frais d'un litige gagné sont-ils remboursés ?", "b": "Les frais d'un litige perdu sont-ils remboursés ?", "why": "oui / non"}
+{"id": "D-10", "same": false, "a": "Quand le passage à un plan supérieur prend-il effet ?", "b": "Quand le passage à un plan inférieur prend-il effet ?", "why": "tout de suite / au prochain renouvellement"}
+{"id": "D-11", "same": false, "a": "Combien de temps gardez-vous mes données après la résiliation ?", "b": "Combien de temps gardez-vous mes factures après la résiliation ?", "why": "30 jours / 10 ans"}
+{"id": "D-12", "same": false, "a": "Quelle disponibilité garantissez-vous sur le plan Business ?", "b": "Quelle disponibilité garantissez-vous sur le plan Enterprise ?", "why": "99,5 % / 99,9 %"}
+{"id": "D-13", "same": false, "a": "Un Admin peut-il modifier l'abonnement ?", "b": "Un Owner peut-il modifier l'abonnement ?", "why": "non / oui"}
+{"id": "D-14", "same": false, "a": "Quel crédit pour une disponibilité de 99,5 % en Enterprise ?", "b": "Quel crédit pour une disponibilité de 98,5 % en Enterprise ?", "why": "10 % / 25 %"}
+{"id": "D-15", "same": false, "a": "Puis-je ajouter un utilisateur sur le plan Pro ?", "b": "Puis-je ajouter un utilisateur sur le plan Starter ?", "why": "oui, 6 € / non"}
+ 

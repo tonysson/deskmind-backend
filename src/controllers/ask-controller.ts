@@ -10,7 +10,7 @@ import { knowledgeFilterFor } from "../policies/knowledge-access.js";
 import type { AskService } from "../services/ask-service.js";
 
 export interface AskControllerDeps {
-  askService: AskService;
+  askService: Pick<AskService, "stream">; // 5.8b : le vrai service, ou celui qui l'enveloppe avec le cache
   logger: Logger;
 }
 
@@ -47,8 +47,10 @@ export function createAskController(deps: AskControllerDeps) {
                 ...currentContext(),
                 scope,
                 answered: event.answered,
+                cached: event.cached ?? false, // 5.8b : le taux de réponses resservies se calcule avec ce champ
                 citations: event.citations.length,
                 outputFlags: event.outputFlags, // 3.7d : une alerte à surveiller (le modèle a été manipulé ?)
+                redactions: event.redactions, // 3.7e : les TYPES masqués (jamais les valeurs)
                 model: event.model,
                 retrievalMs: Math.round(event.timings.retrievalMs),
                 llmMs: Math.round(event.timings.llmMs),

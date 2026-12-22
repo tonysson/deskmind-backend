@@ -5,6 +5,7 @@ export interface RequestContext {
   requestId: string;
   tenantId?: string;
   userId?: string;
+  degraded?: boolean; // 5.8b : la réécriture ou le reranking s'est replié : la réponse ne va pas dans le cache
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

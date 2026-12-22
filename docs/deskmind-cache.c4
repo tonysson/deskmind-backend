@@ -1,0 +1,84 @@
+// DeskMind : le cache des réponses de /ask (leçon 5, étape 5.8). Complète deskmind-reranking-contexte.c4.
+// Idée centrale : tout ce qui peut changer la réponse est dans la CLÉ. On n'efface rien : la documentation change → autre clé.
+// Mesuré chez Teyi : premier mot 4 128 ms → 5 ms. Cache sémantique mesuré puis écarté (aucun seuil sûr).
+ 
+model {
+ 
+  extend deskmind.backend {
+ 
+    cachedAskService = component 'CachedAskService' {
+      technology 'services/cached-ask-service.ts (5.8b)'
+      description 'ENVELOPPE AskService (décorateur). Clé trouvée → un seul événement done, cached: true. Sinon → vrai trajet, puis range la réponse. Ne garde pas : sans réponse, sortie corrigée, repli, question avec donnée sensible. Cache en panne → trajet normal.'
+    }
+    answerCacheKey = component 'answerCacheKey' {
+      technology 'cache/answer-cache-key.ts (fonction pure, 5.8a)'
+      description 'SHA-256 de : tenant + audiences + question normalisée + version de la documentation + modèles, mode de recherche et prompts.'
+    }
+    versionRepository = component 'KnowledgeVersionRepository' {
+      technology 'repositories/knowledge-version-repository.ts (5.8a)'
+      description 'LIT la version d’un tenant. Personne ne l’augmente depuis Node : ce sont des triggers PostgreSQL sur knowledge_chunks (chunks fiables seulement, suppression en cascade comprise).'
+    }
+    answerCacheRepository = component 'AnswerCacheRepository' {
+      technology 'repositories/answer-cache-repository.ts (5.8b)'
+      description 'get / put dans la table answer_cache. Durée 24 h (ASK_CACHE_TTL_HOURS). Supprime les réponses expirées en rangeant. Remplaçable par Redis sans toucher au service.'
+    }
+  }
+ 
+  deskmind.backend.askController -> deskmind.backend.cachedAskService 'stream(question, filtre du JWT)'
+  deskmind.backend.cachedAskService -> deskmind.backend.sensitiveData 'question masquée ; donnée sensible → pas de cache'
+  deskmind.backend.cachedAskService -> deskmind.backend.versionRepository 'version du tenant, AVANT la recherche'
+  deskmind.backend.cachedAskService -> deskmind.backend.answerCacheKey 'fabrique la clé'
+  deskmind.backend.cachedAskService -> deskmind.backend.answerCacheRepository 'get, puis put après la réponse'
+  deskmind.backend.cachedAskService -> deskmind.backend.askService 'seulement si la clé est absente'
+  deskmind.backend.versionRepository -> deskmind.db 'SELECT knowledge_versions' {
+    technology 'SQL'
+  }
+  deskmind.backend.answerCacheRepository -> deskmind.db 'answer_cache' {
+    technology 'SQL'
+  }
+}
+ 
+views {
+ 
+  view cacheReponses {
+    title 'Le cache des réponses dans /ask (5.8)'
+    description 'Le décorateur décide : resservir ou calculer. AskService ne sait pas que le cache existe.'
+    include deskmind.backend.askController, deskmind.backend.cachedAskService, deskmind.backend.askService
+    include deskmind.backend.answerCacheKey, deskmind.backend.versionRepository, deskmind.backend.answerCacheRepository
+    include deskmind.backend.sensitiveData, deskmind.backend.rerankingRetriever, deskmind.db
+  }
+ 
+  dynamic view questionResservie {
+    title 'La même question, deux fois (mesuré chez Teyi)'
+    description '1re fois : premier mot à 4 128 ms. 2e fois : 5 ms, aucun appel externe.'
+ 
+    client -> deskmind.front 'Combien coûte le plan Pro ? (1re fois)'
+    deskmind.front -> deskmind.backend.askController 'POST /ask + JWT'
+    deskmind.backend.askController -> deskmind.backend.cachedAskService 'stream(question, filtre)'
+    deskmind.backend.cachedAskService -> deskmind.backend.versionRepository 'version de factura → 7'
+    deskmind.backend.cachedAskService -> deskmind.backend.answerCacheRepository 'get(clé) → rien'
+    deskmind.backend.cachedAskService -> deskmind.backend.askService 'trajet complet : réécriture, recherche, rerank, LLM'
+    deskmind.backend.cachedAskService -> deskmind.backend.askController 'réponse envoyée au fil de l’eau'
+    deskmind.backend.cachedAskService -> deskmind.backend.answerCacheRepository 'put(clé, réponse, 24 h), après l’envoi'
+    client -> deskmind.front 'combien coûte le plan pro (2e fois)'
+    deskmind.front -> deskmind.backend.askController 'POST /ask + JWT'
+    deskmind.backend.askController -> deskmind.backend.cachedAskService 'stream(question, filtre)'
+    deskmind.backend.cachedAskService -> deskmind.backend.versionRepository 'version de factura → 7'
+    deskmind.backend.cachedAskService -> deskmind.backend.answerCacheRepository 'get(clé) → trouvée'
+    deskmind.backend.cachedAskService -> deskmind.backend.askController 'done, cached: true'
+  }
+ 
+  dynamic view prixChange {
+    title 'Le prix change : l’ancienne réponse devient introuvable'
+    description 'Rien n’est effacé : la clé n’est plus la même.'
+ 
+    deskmind.worker.indexChunks -> deskmind.backend.chunkRepository 'nouveau texte de plans-et-tarifs (42 €)'
+    deskmind.backend.chunkRepository -> deskmind.db 'écrit les chunks → trigger : version de factura 7 → 8'
+    deskmind.backend.askController -> deskmind.backend.cachedAskService 'Combien coûte le plan Pro ?'
+    deskmind.backend.cachedAskService -> deskmind.backend.versionRepository 'version de factura → 8'
+    deskmind.backend.cachedAskService -> deskmind.backend.answerCacheKey 'autre version → autre clé'
+    deskmind.backend.cachedAskService -> deskmind.backend.answerCacheRepository 'get(nouvelle clé) → rien'
+    deskmind.backend.cachedAskService -> deskmind.backend.askService 'trajet complet → 42 €'
+  }
+}
+ 

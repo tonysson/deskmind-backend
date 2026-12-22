@@ -28,6 +28,7 @@ export interface AskResult {
   redactions: SensitiveKind[]; // ce qu'on a masqué dans la QUESTION avant tout envoi (OpenAI, Anthropic)
   model: string | null; // null quand on n'a pas appelé le LLM
   timings: AskTimings;
+  cached?: boolean; // 5.8b : true = resservie depuis le cache, sans recherche ni LLM
 }
 
 // Les événements que NOTRE API envoie au front pendant une question en streaming.

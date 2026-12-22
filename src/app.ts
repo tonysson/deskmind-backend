@@ -35,7 +35,7 @@ export interface AppDeps {
   ticketService: TicketService;
   ticketSummaryService: TicketSummaryService;
   ticketSummaryStreamService: TicketSummaryStreamService;
-  askService: AskService;
+  askService: Pick<AskService, "stream">; // 5.8b : le vrai service, ou celui qui l'enveloppe avec le cache
   agentService: AgentService;
   approvalService: ApprovalService;
   tokenVerifier: TokenVerifier;

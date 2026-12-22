@@ -21,9 +21,13 @@ import { postgresRateLimiters, rateLimitConfigFromEnv } from "./middlewares/rate
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
 import { currentContext } from "./observability/request-context.js";
+import { ASK_SYSTEM } from "./prompts/ask.js";
+import { REWRITE_QUERY_SYSTEM } from "./prompts/rewrite-query.js";
+import { PgAnswerCacheRepository } from "./repositories/answer-cache-repository.js";
 import { PgApprovalRequestRepository } from "./repositories/approval-request-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
+import { PgKnowledgeVersionRepository } from "./repositories/knowledge-version-repository.js";
 import { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import { SearchSandboxService } from "./services/search-sandbox-service.js";
@@ -36,6 +40,7 @@ import { RewritingRetriever } from "./retrieval/rewriting-retriever.js";
 import { AgentService } from "./services/agent-service.js";
 import { ApprovalService } from "./services/approval-service.js";
 import { AskService } from "./services/ask-service.js";
+import { type CachedAnswer, CachedAskService } from "./services/cached-ask-service.js";
 import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
@@ -56,17 +61,24 @@ const pool = createPool(databaseUrlFromEnv());
 const chunks = new PgKnowledgeChunkRepository(pool); // UN repository : la recherche ET l'extrait des sources (4.4b)
 const embeddings = new OpenAiEmbeddingProvider(new OpenAI()); // 5.4c-1 : partagé par /ask et le bac à sable
 const retriever = new HybridRetriever(chunks, embeddings);
+// 5.8b : retient, pour la requête EN COURS, qu'une étape s'est repliée. Le cache ne gardera pas cette réponse.
+const markDegraded = () => {
+  const context = currentContext();
+  if (context) context.degraded = true;
+};
 // 5.6c : /ask reçoit de vrais messages de clients → on réécrit la question AVANT de chercher (mode hybrid-rewrite, choisi
 // d'après l'éval 5.6b). L'agent, lui, garde l'hybride seul : c'est déjà le LLM qui écrit ses requêtes de recherche.
 const rewritingRetriever = new RewritingRetriever(retriever, new QueryRewriter(llm), {
   includeOriginal: false,
   // Des MÉTADONNÉES seulement, comme kb.ask : pas les requêtes (elles viennent de la question du client).
   // Le coût et l'erreur éventuelle sont déjà dans la ligne llm.call (operation kb.rewrite_query), même requestId.
-  onRewrite: (info) =>
+  onRewrite: (info) => {
+    if (info.fallback) markDegraded(); // 5.8b
     logger.info(
       { event: "kb.rewrite", ...currentContext(), queries: info.queries.length, fallback: info.fallback, rewriteMs: info.rewriteMs },
       info.fallback ? "réécriture en échec : recherche avec la question brute" : "question réécrite",
-    ),
+    );
+  },
 });
 // 5.7c : le reranker enveloppe la réécriture (mode hybrid-rewrite-rerank, choisi d'après l'éval 5.7b) : 20 candidats → 5.
 // Fail fast, comme OpenAI : sans COHERE_API_KEY, le serveur refuse de démarrer.
@@ -77,13 +89,30 @@ const reranker = new CohereReranker(new CohereClientV2({ token: process.env.COHE
 const askRetriever = new RerankingRetriever(rewritingRetriever, reranker, {
   // Pas d'appel LLM ici : ce log est la SEULE trace du reranking (durée, unités, et la cause d'un repli).
   onRerank: (info) => {
+    if (info.fallback) markDegraded(); // 5.8b
     const line = { event: "kb.rerank", ...currentContext(), ...info };
     if (info.fallback) logger.warn(line, "reranking en échec : ordre de la recherche gardé");
     else logger.info(line, "chunks reclassés");
   },
 });
 const knowledgeSourceService = new KnowledgeSourceService(chunks);
-const askService = new AskService(askRetriever, llm, streamer);
+// 5.8b : le cache des réponses ENVELOPPE le service. ASK_CACHE_TTL_HOURS=0 le coupe (pour mesurer sans lui, par exemple).
+const cacheTtlHours = Number(process.env.ASK_CACHE_TTL_HOURS ?? 24);
+if (!(cacheTtlHours >= 0)) throw new Error("ASK_CACHE_TTL_HOURS doit être un nombre positif, ou 0 pour couper le cache");
+const uncachedAskService = new AskService(askRetriever, llm, streamer);
+const askService =
+  cacheTtlHours === 0
+    ? uncachedAskService
+    : new CachedAskService(uncachedAskService, new PgAnswerCacheRepository<CachedAnswer>(pool), new PgKnowledgeVersionRepository(pool), {
+        // Tout ce qui fabrique la réponse. Le TEXTE des prompts est dedans : en modifier un change la clé, sans rien à penser.
+        // Le reste (découpage des messages, nombre de chunks) n'y est pas : augmente « v1 » si tu y touches.
+        pipeline: JSON.stringify([
+          "v1", llm.name, process.env.ANTHROPIC_MODEL ?? "défaut", askRetriever.mode, reranker.model, ASK_SYSTEM, REWRITE_QUERY_SYSTEM,
+        ]),
+        ttlSeconds: cacheTtlHours * 3600,
+        isDegraded: () => currentContext()?.degraded === true,
+        logger,
+      });
 const searchSandboxService = new SearchSandboxService(chunks, embeddings); // 5.4c-1 : mêmes chunks, même modèle que /ask
 
 // 5.1d-2 : l'import de documents. L'API est un PRODUCTEUR : elle dépose les tâches, le worker (autre processus) les traite.
