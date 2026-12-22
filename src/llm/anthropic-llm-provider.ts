@@ -48,7 +48,8 @@ function toLlmError(error: unknown): LlmError {
 function toApiBlock(block: LlmContentBlock): Anthropic.ContentBlockParam[] {
   switch (block.type) {
     case "text":
-      return [{ type: "text", text: block.text }];
+      // 5.7d : le point de cache. L'API met en cache tout ce qui précède, ce bloc compris (5 minutes par défaut).
+      return [{ type: "text", text: block.text, ...(block.cache ? { cache_control: { type: "ephemeral" as const } } : {}) }];
     case "tool_use":
       return [{ type: "tool_use", id: block.id, name: block.name, input: block.input }];
     case "tool_result":
@@ -85,7 +86,20 @@ function toResponse(message: Anthropic.Message): LlmResponse {
     content,
     model: message.model,
     stopReason: toStopReason(message.stop_reason),
-    usage: { inputTokens: message.usage.input_tokens, outputTokens: message.usage.output_tokens },
+    usage: toUsage(message.usage),
+  };
+}
+
+// 5.7d : l'API compte À PART les tokens écrits dans le cache et ceux relus depuis le cache.
+// On ne les ajoute que s'ils existent : une réponse sans cache garde exactement la même forme qu'avant.
+function toUsage(usage: Anthropic.Usage): LlmResponse["usage"] {
+  const write = usage.cache_creation_input_tokens ?? 0;
+  const read = usage.cache_read_input_tokens ?? 0;
+  return {
+    inputTokens: usage.input_tokens,
+    outputTokens: usage.output_tokens,
+    ...(write > 0 ? { cacheWriteTokens: write } : {}),
+    ...(read > 0 ? { cacheReadTokens: read } : {}),
   };
 }
 

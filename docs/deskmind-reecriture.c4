@@ -1,0 +1,63 @@
+// DeskMind : la réécriture de requête (leçon 5, étape 5.6). Complète deskmind-rag.c4 et deskmind-recherche.c4.
+// /ask reçoit de vrais messages de clients (bruit, fautes, 2 sujets) : un LLM les transforme en 1 à 3 requêtes de recherche.
+// Mesuré (5.6b) : messy 0,783 → 0,983 en Recall@5, golden sans perte ; ≈ +0,9 s et ≈ 0,0001 $ par question.
+// Fail open : si la réécriture échoue, on cherche avec la question (masquée). L'agent n'est PAS réécrit.
+ 
+model {
+ 
+  extend deskmind.backend {
+ 
+    rewritingRetriever = component 'RewritingRetriever · hybrid-rewrite' {
+      technology 'retrieval/rewriting-retriever.ts (5.6b), branché dans server.ts (5.6c)'
+      description 'Un Retriever qui ENVELOPPE l’hybride (décorateur). Réécrit → cherche chaque requête en parallèle avec le MÊME filtre → fusion RRF 1/(60+rang). Échec de réécriture → question brute, fallback: true.'
+    }
+    queryRewriter = component 'QueryRewriter' {
+      technology 'retrieval/query-rewriter.ts + prompts/rewrite-query.ts (5.6a)'
+      description 'Message du client → { queries: [...] } en sortie structurée, effort low, 300 tokens max. Le code nettoie : espaces, doublons, 3 requêtes au plus. Ne répond JAMAIS à la question.'
+    }
+    messyQa = component 'messy_qa.jsonl + eval-retrieval --set messy' {
+      technology 'data/eval (5.6b)'
+      description '30 questions écrites comme de vrais clients, mêmes sources attendues que 30 questions du golden set (source_id). Le golden set est biaisé vers le vocabulaire des docs.'
+    }
+  }
+ 
+  deskmind.backend.askService -> deskmind.backend.sensitiveData 'masque la question AVANT la recherche'
+  deskmind.backend.askService -> deskmind.backend.rewritingRetriever 'search(question masquée, filtre JWT, 5)'
+  deskmind.backend.rewritingRetriever -> deskmind.backend.queryRewriter 'rewrite(question masquée)'
+  deskmind.backend.queryRewriter -> llm 'kb.rewrite_query, effort low'
+  deskmind.backend.rewritingRetriever -> deskmind.backend.retriever '1 recherche hybride par requête, en parallèle, même filtre'
+  deskmind.backend.tools -> deskmind.backend.retriever 'searchKnowledge : PAS de réécriture (l’agent écrit déjà ses requêtes)'
+  deskmind.backend.messyQa -> deskmind.backend.rewritingRetriever 'compare hybrid / hybrid-rewrite / hybrid-multi'
+}
+ 
+views {
+ 
+  view reecriture {
+    title 'Réécriture de requête dans /ask (5.6)'
+    description '/ask passe par le décorateur ; l’agent appelle l’hybride directement. Le LLM choisit les MOTS, jamais le périmètre (tenant, audiences).'
+    include deskmind.backend.askController, deskmind.backend.askService, deskmind.backend.sensitiveData
+    include deskmind.backend.rewritingRetriever, deskmind.backend.queryRewriter, deskmind.backend.retriever
+    include deskmind.backend.tools, deskmind.backend.messyQa, deskmind.db, llm, openaiEmbeddings
+  }
+ 
+  dynamic view questionReecrite {
+    title 'Une question « client » avec réécriture (mesuré chez Teyi, 5.6c)'
+    description 'Carte masquée avant tout envoi ; 1er appel à froid : recherche 3,1 s (réécriture + embeddings), premier mot à 6,8 s.'
+ 
+    client -> deskmind.front 'BONJOUR j ai ete debite 2 fois… carte 4111 1111 1111 1111 !!!'
+    deskmind.front -> deskmind.backend.askController 'POST /ask + JWT (factura, agent)'
+    deskmind.backend.askController -> deskmind.backend.askService 'question + filtre {factura, [public, internal]}'
+    deskmind.backend.askService -> deskmind.backend.sensitiveData 'redactSensitive'
+    deskmind.backend.sensitiveData -> deskmind.backend.askService '… carte •••• 1111 … (redactions: card)'
+    deskmind.backend.askService -> deskmind.backend.rewritingRetriever 'search(question masquée, filtre, 5) — status : searching'
+    deskmind.backend.rewritingRetriever -> deskmind.backend.queryRewriter 'rewrite(question masquée)'
+    deskmind.backend.queryRewriter -> llm 'kb.rewrite_query'
+    deskmind.backend.queryRewriter <- llm '{ queries: [...] } (requêtes non loggées : elles viennent du client)'
+    deskmind.backend.rewritingRetriever -> deskmind.backend.retriever 'chaque requête, en parallèle, même filtre'
+    deskmind.backend.retriever -> deskmind.db 'searchHybrid'
+    deskmind.backend.rewritingRetriever -> deskmind.backend.askService 'fusion RRF → 5 chunks (cgv#2, cgv#4, gestes commerciaux#4…) ; log kb.rewrite'
+    deskmind.backend.askService -> llm 'kb.ask : règles + sources + question masquée'
+    deskmind.backend.askService -> deskmind.backend.askController 'done : 10 jours ouvrés [cgv#4], redactions [card]'
+  }
+}
+ 

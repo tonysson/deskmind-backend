@@ -16,6 +16,8 @@ export interface IndexedFingerprint {
   contentHash: string;
   embeddingModel: string;
   embeddingHash: string | null; // 5.4b-3 : null = chunk indexé avant la migration (on ne sait pas : on ré-embedde)
+  context: string | null; // 5.7e : le contexte en base, réutilisé si contextHash n'a pas changé
+  contextHash: string | null;
 }
 
 // 5.4b-3 : changer l'étiquette d'un chunk (audience, trust) SANS toucher à son vecteur.
@@ -80,6 +82,7 @@ interface ChunkRow {
   title: string;
   section: string;
   text: string;
+  context: string | null; // 5.7e
   score: number;
 }
 
@@ -88,6 +91,7 @@ function toScoredChunk(r: ChunkRow): ScoredChunk {
     chunk: {
       id: r.id, documentId: r.document_id, tenantId: r.tenant_id, audience: r.audience, trust: r.trust,
       title: r.title, section: r.section, text: r.text,
+      ...(r.context ? { context: r.context } : {}), // 5.7e : le reranker et l'explorateur le lisent
     },
     score: Number(r.score),
   };
@@ -95,7 +99,7 @@ function toScoredChunk(r: ChunkRow): ScoredChunk {
 
 const COLUMNS = [
   "id", "document_id", "tenant_id", "audience", "trust", "title", "section", "text",
-  "content_hash", "embedding_model", "embedding", "embedding_hash",
+  "content_hash", "embedding_model", "embedding", "embedding_hash", "context", "context_hash",
 ];
 
 // Un `pg.Pool` en production. Tout objet qui sait faire `query` convient (un client unique, en test).
@@ -105,12 +109,17 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
   constructor(private readonly db: Queryable) {}
 
   async fingerprints(documentId: string): Promise<Map<string, IndexedFingerprint>> {
-    const { rows } = await this.db.query<{ id: string; content_hash: string; embedding_model: string; embedding_hash: string | null }>(
-      "SELECT id, content_hash, embedding_model, embedding_hash FROM knowledge_chunks WHERE document_id = $1",
+    const { rows } = await this.db.query<{
+      id: string; content_hash: string; embedding_model: string; embedding_hash: string | null; context: string | null; context_hash: string | null;
+    }>(
+      "SELECT id, content_hash, embedding_model, embedding_hash, context, context_hash FROM knowledge_chunks WHERE document_id = $1",
       [documentId],
     );
     return new Map(
-      rows.map((r) => [r.id, { contentHash: r.content_hash, embeddingModel: r.embedding_model, embeddingHash: r.embedding_hash }]),
+      rows.map((r) => [
+        r.id,
+        { contentHash: r.content_hash, embeddingModel: r.embedding_model, embeddingHash: r.embedding_hash, context: r.context, contextHash: r.context_hash },
+      ]),
     );
   }
 
@@ -122,7 +131,7 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
     const tuples = rows.map(({ chunk, contentHash, embeddingModel, embedding, embeddingHash }) => {
       const values = [
         chunk.id, chunk.documentId, chunk.tenantId, chunk.audience, chunk.trust, chunk.title, chunk.section, chunk.text,
-        contentHash, embeddingModel, toSql(embedding), embeddingHash ?? null,
+        contentHash, embeddingModel, toSql(embedding), embeddingHash ?? null, chunk.context ?? null, chunk.contextHash ?? null,
       ];
       // Chaque valeur devient un paramètre numéroté ($1, $2, …) : jamais de concaténation de texte.
       const placeholders = values.map((value) => "$" + params.push(value));
@@ -167,8 +176,8 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
   async listByDocument(documentId: string, tenantId: string, afterPosition: number, limit: number): Promise<DocumentChunksPage> {
     const [page, count] = await Promise.all([
       this.db.query<ChunkRow & { position: number }>(
-        `SELECT id, document_id, tenant_id, audience, trust, title, section, text, 0 AS score, position
-           FROM (SELECT id, document_id, tenant_id, audience, trust, title, section, text,
+        `SELECT id, document_id, tenant_id, audience, trust, title, section, text, context, 0 AS score, position
+           FROM (SELECT id, document_id, tenant_id, audience, trust, title, section, text, context,
                         substring(id FROM '#([0-9]+)$')::int AS position
                    FROM knowledge_chunks
                   WHERE document_id = $1 AND tenant_id = $2) c
@@ -192,7 +201,7 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
   // un id deviné (autre tenant, document interne, document non fiable) donne « introuvable », jamais le texte.
   async findById(id: string, tenantId: string, audiences: Audience[]): Promise<KnowledgeChunk | null> {
     const { rows } = await this.db.query<ChunkRow>(
-      `SELECT id, document_id, tenant_id, audience, trust, title, section, text, 0 AS score
+      `SELECT id, document_id, tenant_id, audience, trust, title, section, text, context, 0 AS score
          FROM knowledge_chunks
         WHERE id = $1
           AND tenant_id = $2
@@ -212,7 +221,7 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
     k: number,
   ): Promise<ScoredChunk[]> {
     const { rows } = await this.db.query<ChunkRow>(
-      `SELECT id, document_id, tenant_id, audience, trust, title, section, text,
+      `SELECT id, document_id, tenant_id, audience, trust, title, section, text, context,
               1 - (embedding <=> $1::vector) AS score   -- distance cosinus → similarité
          FROM knowledge_chunks
         WHERE tenant_id = $2                            -- la sécurité d'abord, dans la même requête
@@ -236,7 +245,7 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
       `WITH q AS (
          SELECT to_tsquery('simple', replace(plainto_tsquery('french_unaccent', $1)::text, ' & ', ' | ')) AS query
        )
-       SELECT id, document_id, tenant_id, audience, trust, title, section, text,
+       SELECT id, document_id, tenant_id, audience, trust, title, section, text, context,
               ts_rank(search_vector, q.query) AS score   -- fréquence des racines, pondérée A (titre) / B (texte)
          FROM knowledge_chunks, q
         WHERE tenant_id = $2                     -- la sécurité d'abord, comme pour les vecteurs
@@ -284,7 +293,7 @@ export class PgKnowledgeChunkRepository implements KnowledgeChunkRepository {
                 coalesce(1.0 / ($7 + v.rank), 0) + coalesce(1.0 / ($7 + t.rank), 0) AS score
            FROM by_vector v FULL OUTER JOIN by_text t USING (id)
        )
-       SELECT c.id, c.document_id, c.tenant_id, c.audience, c.trust, c.title, c.section, c.text, f.score
+       SELECT c.id, c.document_id, c.tenant_id, c.audience, c.trust, c.title, c.section, c.text, c.context, f.score
          FROM fused f JOIN allowed c USING (id)
         ORDER BY f.score DESC, c.id
         LIMIT $8`,

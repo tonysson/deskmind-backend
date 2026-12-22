@@ -26,6 +26,9 @@ export class MeteredLlmProvider implements LlmProvider {
         latencyMs: Math.round(performance.now() - started),
         inputTokens: response.usage.inputTokens,
         outputTokens: response.usage.outputTokens,
+        // 5.7d : dans la ligne llm.call, on voit si le cache a servi (et le coût en tient compte).
+        ...(response.usage.cacheWriteTokens ? { cacheWriteTokens: response.usage.cacheWriteTokens } : {}),
+        ...(response.usage.cacheReadTokens ? { cacheReadTokens: response.usage.cacheReadTokens } : {}),
         costUsd: estimateCostUsd(response.model, response.usage),
         stopReason: response.stopReason,
       });

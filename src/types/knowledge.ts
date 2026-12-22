@@ -23,18 +23,6 @@ export interface KnowledgeDocument {
   content: string; // le Markdown, sans l'en-tête
 }
 
-// Un morceau de document : c'est l'unité que l'on cherche, puis que l'on met dans le prompt.
-export interface KnowledgeChunk {
-  id: string; // "factura/plans-et-tarifs#2"
-  documentId: string;
-  tenantId: string; // recopiés du document : le filtre de sécurité doit marcher au niveau du chunk
-  audience: Audience;
-  trust: Trust; // recopié aussi : le filtre « jamais de texte non fiable au modèle » marche au niveau du chunk
-  title: string; // titre du document
-  section: string; // chemin des titres, ex. "Plans et tarifs Factura > Comparatif des plans"
-  text: string;
-}
-
 // 5.3c : les métadonnées d'un document, telles qu'écrites dans l'en-tête d'un Markdown OU dans le fichier
 // « .meta.yaml » posé à côté d'un PDF (un PDF n'a pas d'en-tête). Même format, mêmes règles.
 export interface DocumentMetadata {
@@ -48,4 +36,20 @@ export interface DocumentMetadata {
   trust?: Trust;
   lang: string;
   updated_at: string;
+}
+
+// Un morceau de document : c'est l'unité que l'on cherche, puis que l'on met dans le prompt.
+export interface KnowledgeChunk {
+  id: string; // "factura/plans-et-tarifs#2"
+  documentId: string;
+  tenantId: string; // recopiés du document : le filtre de sécurité doit marcher au niveau du chunk
+  audience: Audience;
+  trust: Trust; // recopié aussi : le filtre « jamais de texte non fiable au modèle » marche au niveau du chunk
+  title: string; // titre du document
+  section: string; // chemin des titres, ex. "Plans et tarifs Factura > Comparatif des plans"
+  text: string;
+  // 5.7e : contextual retrieval. 1 ou 2 phrases écrites par un LLM pour SITUER le chunk dans son document.
+  // Indexé avec lui (embedding, plein texte, reranker), jamais montré au client. Absent = pas de contexte.
+  context?: string;
+  contextHash?: string; // l'empreinte de ce qui a produit le contexte : tant qu'elle ne change pas, on le réutilise
 }

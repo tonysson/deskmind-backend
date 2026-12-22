@@ -1,3 +1,4 @@
+import { CohereClientV2 } from "cohere-ai";
 import OpenAI from "openai";
 import { PgBoss } from "pg-boss";
 import { computeRefundTool } from "./agent/tools/compute-refund.js";
@@ -19,6 +20,7 @@ import { createLlm } from "./llm/create-llm-provider.js";
 import { postgresRateLimiters, rateLimitConfigFromEnv } from "./middlewares/rate-limit.js";
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
+import { currentContext } from "./observability/request-context.js";
 import { PgApprovalRequestRepository } from "./repositories/approval-request-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
@@ -27,6 +29,10 @@ import { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import { SearchSandboxService } from "./services/search-sandbox-service.js";
 import { InMemoryTicketRepository } from "./repositories/ticket-repository.js";
 import { HybridRetriever } from "./retrieval/hybrid-retriever.js";
+import { CohereReranker } from "./retrieval/cohere-reranker.js";
+import { QueryRewriter } from "./retrieval/query-rewriter.js";
+import { RerankingRetriever } from "./retrieval/reranking-retriever.js";
+import { RewritingRetriever } from "./retrieval/rewriting-retriever.js";
 import { AgentService } from "./services/agent-service.js";
 import { ApprovalService } from "./services/approval-service.js";
 import { AskService } from "./services/ask-service.js";
@@ -50,8 +56,34 @@ const pool = createPool(databaseUrlFromEnv());
 const chunks = new PgKnowledgeChunkRepository(pool); // UN repository : la recherche ET l'extrait des sources (4.4b)
 const embeddings = new OpenAiEmbeddingProvider(new OpenAI()); // 5.4c-1 : partagé par /ask et le bac à sable
 const retriever = new HybridRetriever(chunks, embeddings);
+// 5.6c : /ask reçoit de vrais messages de clients → on réécrit la question AVANT de chercher (mode hybrid-rewrite, choisi
+// d'après l'éval 5.6b). L'agent, lui, garde l'hybride seul : c'est déjà le LLM qui écrit ses requêtes de recherche.
+const rewritingRetriever = new RewritingRetriever(retriever, new QueryRewriter(llm), {
+  includeOriginal: false,
+  // Des MÉTADONNÉES seulement, comme kb.ask : pas les requêtes (elles viennent de la question du client).
+  // Le coût et l'erreur éventuelle sont déjà dans la ligne llm.call (operation kb.rewrite_query), même requestId.
+  onRewrite: (info) =>
+    logger.info(
+      { event: "kb.rewrite", ...currentContext(), queries: info.queries.length, fallback: info.fallback, rewriteMs: info.rewriteMs },
+      info.fallback ? "réécriture en échec : recherche avec la question brute" : "question réécrite",
+    ),
+});
+// 5.7c : le reranker enveloppe la réécriture (mode hybrid-rewrite-rerank, choisi d'après l'éval 5.7b) : 20 candidats → 5.
+// Fail fast, comme OpenAI : sans COHERE_API_KEY, le serveur refuse de démarrer.
+if (!process.env.COHERE_API_KEY) throw new Error("COHERE_API_KEY manquante : ajoute-la dans le fichier .env");
+const reranker = new CohereReranker(new CohereClientV2({ token: process.env.COHERE_API_KEY }), {
+  model: process.env.COHERE_RERANK_MODEL,
+});
+const askRetriever = new RerankingRetriever(rewritingRetriever, reranker, {
+  // Pas d'appel LLM ici : ce log est la SEULE trace du reranking (durée, unités, et la cause d'un repli).
+  onRerank: (info) => {
+    const line = { event: "kb.rerank", ...currentContext(), ...info };
+    if (info.fallback) logger.warn(line, "reranking en échec : ordre de la recherche gardé");
+    else logger.info(line, "chunks reclassés");
+  },
+});
 const knowledgeSourceService = new KnowledgeSourceService(chunks);
-const askService = new AskService(retriever, llm, streamer);
+const askService = new AskService(askRetriever, llm, streamer);
 const searchSandboxService = new SearchSandboxService(chunks, embeddings); // 5.4c-1 : mêmes chunks, même modèle que /ask
 
 // 5.1d-2 : l'import de documents. L'API est un PRODUCTEUR : elle dépose les tâches, le worker (autre processus) les traite.
@@ -113,7 +145,7 @@ const server = createApp({
 }).listen(
   port,
   () => {
-    logger.info({ port, llm: llm.name, retrieval: retriever.mode }, `${appName} démarré`);
+    logger.info({ port, llm: llm.name, retrieval: askRetriever.mode }, `${appName} démarré`);
   },
 );
 

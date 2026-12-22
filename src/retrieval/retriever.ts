@@ -19,8 +19,12 @@ export interface Retriever {
 
 // Le texte que l'on indexe : le chunk PLUS son contexte (titre du document et chemin des titres).
 // Sans ça, "Fonctionnalité réservée au plan Enterprise." ne contient même pas le mot "SSO".
+// 5.7e : + le contexte (contextual retrieval), entre la section et le texte, quand il existe.
+// Sans contexte, le texte indexé est EXACTEMENT celui d'avant : les empreintes (et les vecteurs) restent valables.
 export function indexedText(chunk: KnowledgeChunk): string {
-  return `${chunk.title}\n${chunk.section}\n${chunk.text}`;
+  return chunk.context
+    ? `${chunk.title}\n${chunk.section}\n${chunk.context}\n${chunk.text}`
+    : `${chunk.title}\n${chunk.section}\n${chunk.text}`;
 }
 
 // La sécurité d'abord : appliquée par TOUTES les recherches, avant tout calcul de score.

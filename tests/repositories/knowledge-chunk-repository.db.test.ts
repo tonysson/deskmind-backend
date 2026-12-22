@@ -249,7 +249,7 @@ describe.skipIf(!databaseUrl)("PgKnowledgeChunkRepository (PostgreSQL réel)", (
 
     await repo.updateLabels([{ chunk: { ...stored("e#0", vec(4)).chunk, audience: "internal", trust: "untrusted" }, contentHash: "row-2" }]);
 
-    expect((await repo.fingerprints("factura/e")).get("e#0")).toEqual({ contentHash: "row-2", embeddingModel: "test-model", embeddingHash: "vh-1" });
+    expect((await repo.fingerprints("factura/e")).get("e#0")).toEqual({ contentHash: "row-2", embeddingModel: "test-model", embeddingHash: "vh-1", context: null, contextHash: null });
     const { rows } = await client.query("SELECT audience, trust, embedding <=> $1 AS distance FROM knowledge_chunks WHERE id = 'e#0'", [`[${vec(4).join(",")}]`]);
     expect(rows[0]).toMatchObject({ audience: "internal", trust: "untrusted" });
     expect(Number(rows[0].distance)).toBeCloseTo(0); // le même vecteur

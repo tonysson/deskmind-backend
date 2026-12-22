@@ -242,4 +242,40 @@ describe.skipIf(!databaseUrl)("PgKnowledgeDocumentRepository (PostgreSQL réel)"
     expect(found?.embeddingTokensTotal).toBe(800);
     expect(found?.embeddingCostUsdTotal).toBeCloseTo(0.000016, 8);
   });
+
+  it("markRejected : statut 'rejected', raisons en jsonb, visible dans « En échec » ; un nouveau fichier efface le refus (5.5c)", async () => {
+    await repo.save(doc("v1"));
+    const rejection = {
+      stage: "personal_data" as const,
+      reason: "Données personnelles repérées : e-mail (1).",
+      findings: [{ kind: "email" as const, count: 1, examples: ["c•••@gmail.com"] }],
+    };
+
+    expect(await repo.markRejected("factura/tarifs", "hash-v1", rejection)).toBe(true);
+
+    expect(await repo.findById("factura/tarifs")).toMatchObject({ status: "rejected", rejection, error: rejection.reason, chunkCount: 0 });
+    const failed = await repo.listPage("factura", { limit: 25, cursor: null, filter: "failed", search: null });
+    expect(failed.items[0]).toMatchObject({ id: "factura/tarifs", rejection }); // la liste porte aussi le détail
+    expect((await repo.counts("factura")).failed).toBe(1);
+    // Le MÊME fichier ne repart pas (il serait refusé pareil) ; un fichier CORRIGÉ, si.
+    expect(await repo.save(doc("v1"))).toEqual({ changed: false, status: "rejected" });
+    expect(await repo.save(doc("v2"))).toEqual({ changed: true, status: "queued" });
+    expect(await repo.findById("factura/tarifs")).toMatchObject({ rejection: null, error: null });
+  });
+
+  it("saveReview : la relecture est gardée avec CETTE version, et effacée par un nouveau fichier (5.5d)", async () => {
+    await repo.save(doc("v1"));
+    const review = {
+      status: "done" as const, flags: [{ chunkId: "factura/tarifs#3", reason: "Cite un client nommé." }],
+      windows: 1, model: "claude-haiku-5-5", inputTokens: 4000, outputTokens: 40, costUsd: 0.00042,
+    };
+
+    expect(await repo.saveReview("factura/tarifs", "hash-autre", review)).toBe(false); // une autre version : ignoré
+    expect(await repo.saveReview("factura/tarifs", "hash-v1", review)).toBe(true);
+    const page = await repo.listPage("factura", { limit: 25, cursor: null, filter: "all", search: null });
+    expect(page.items[0]?.review).toEqual(review); // la liste le porte aussi (« 1 à vérifier »)
+
+    await repo.save(doc("v2"));
+    expect((await repo.findById("factura/tarifs"))?.review).toBeNull();
+  });
 });

@@ -3,8 +3,11 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { EmbeddingError } from "../../src/embeddings/embedding-error.js";
 import { FakeEmbeddingProvider } from "../../src/embeddings/fake-embedding-provider.js";
+import type { DocumentGuard } from "../../src/knowledge/import-guard.js";
+import { LlmError } from "../../src/llm/llm-error.js";
+import type { DocumentRejection, DocumentReview } from "../../src/repositories/knowledge-document-repository.js";
 import { KnowledgeIngestionService } from "../../src/services/knowledge-ingestion-service.js";
-import type { DocumentMetadata } from "../../src/types/knowledge.js";
+import type { DocumentMetadata, KnowledgeChunk } from "../../src/types/knowledge.js";
 import { InMemoryChunkRepository, InMemoryDocumentRepository } from "../helpers/knowledge.js";
 
 const MARKDOWN = `---
@@ -27,11 +30,37 @@ updated_at: 2026-09-15
 39 € par mois.
 `;
 
-function setup(markdown = MARKDOWN) {
+// 5.5c : un faux garde-fou. Il note ce qu'on lui montre, et répond ce qu'on lui dit de répondre.
+class StubGuard implements DocumentGuard {
+  readonly checked: string[] = [];
+  readonly reviewed: string[][] = []; // 5.5d : les ids des chunks relus, à chaque relecture
+  constructor(
+    private readonly answer: () => Promise<DocumentRejection | null> = async () => null,
+    private readonly reviewAnswer: (chunks: KnowledgeChunk[]) => Promise<DocumentReview> = async () => NO_FLAGS,
+  ) {}
+  async check(filename: string): Promise<DocumentRejection | null> {
+    this.checked.push(filename);
+    return this.answer();
+  }
+  async review(_filename: string, chunks: KnowledgeChunk[]): Promise<DocumentReview> {
+    this.reviewed.push(chunks.map((c) => c.id));
+    return this.reviewAnswer(chunks);
+  }
+}
+
+const NO_FLAGS: DocumentReview = { status: "done", flags: [], windows: 1, model: "claude-haiku-5-5", inputTokens: 900, outputTokens: 20, costUsd: 0.0001 };
+
+const CV_REJECTION: DocumentRejection = {
+  stage: "classification", reason: "Le document porte sur une personne identifiable (CV).", kind: "CV",
+  modelReason: "Parcours professionnel d'une personne.", supportDocument: false, aboutPerson: true,
+  suspiciousInstructions: false, model: "claude-haiku-5-5",
+};
+
+function setup(markdown = MARKDOWN, guard: DocumentGuard | null = new StubGuard()) {
   const documents = new InMemoryDocumentRepository();
   const chunks = new InMemoryChunkRepository();
   const embeddings = new FakeEmbeddingProvider({});
-  const service = new KnowledgeIngestionService(documents, chunks, () => embeddings, pino({ level: "silent" }));
+  const service = new KnowledgeIngestionService(documents, chunks, () => embeddings, pino({ level: "silent" }), guard);
   const save = (content: string, contentHash = "h1", origin: "repository" | "upload" = "repository") =>
     documents.save({
       id: "factura/tarifs", tenantId: "factura", filename: "tarifs.md", contentType: "text/markdown",
@@ -179,6 +208,145 @@ describe("KnowledgeIngestionService.indexDocument", () => {
     expect([...chunks.rows.values()].every((r) => r.chunk.trust === "trusted")).toBe(true);
     // 5.4b-3 : le texte n'a pas changé, seule l'étiquette : on ne repaie PAS les embeddings.
     expect(outcome).toMatchObject({ status: "indexed", tokens: 0, report: { relabeled: 2, updated: 0 } });
+  });
+
+  describe("5.5c : garde-fou d'import", () => {
+    it("un import web refusé → 'rejected' avec ses raisons, AUCUN embedding payé, aucun chunk", async () => {
+      const guard = new StubGuard(async () => CV_REJECTION);
+      const { service, saveUpload, documents, chunks, embeddings } = setup(MARKDOWN, guard);
+      await saveUpload();
+
+      const outcome = await service.indexDocument("factura/tarifs");
+
+      expect(outcome).toEqual({ status: "rejected", rejection: CV_REJECTION });
+      expect(await documents.findById("factura/tarifs")).toMatchObject({
+        status: "rejected", rejection: CV_REJECTION, error: CV_REJECTION.reason, chunkCount: 0,
+      });
+      expect(embeddings.calls).toEqual([]); // rien n'est parti chez OpenAI
+      expect(chunks.rows.size).toBe(0);
+    });
+
+    it("refusé en remplaçant une version déjà indexée → les anciens chunks partent aussi", async () => {
+      let answer: DocumentRejection | null = null;
+      const { service, saveUpload, documents, chunks } = setup(MARKDOWN, new StubGuard(async () => answer));
+      await saveUpload();
+      await service.indexDocument("factura/tarifs");
+      expect(chunks.rows.size).toBe(2);
+
+      answer = CV_REJECTION; // la nouvelle version est refusée
+      await documents.save({
+        id: "factura/tarifs", tenantId: "factura", filename: "tarifs.md", contentType: "text/markdown",
+        content: Buffer.from(MARKDOWN + "\nAjout.\n"), contentHash: "h2", uploadedBy: "admin-1", origin: "upload",
+      });
+      await service.indexDocument("factura/tarifs");
+
+      expect(chunks.rows.size).toBe(0);
+    });
+
+    it("accepté → indexé normalement (le garde-fou a bien vu le document)", async () => {
+      const guard = new StubGuard();
+      const { service, saveUpload } = setup(MARKDOWN, guard);
+      await saveUpload();
+
+      expect(await service.indexDocument("factura/tarifs")).toMatchObject({ status: "indexed" });
+      expect(guard.checked).toEqual(["tarifs.md"]);
+    });
+
+    it("un document du dépôt (kb:import) ne passe PAS par le garde-fou", async () => {
+      const guard = new StubGuard(async () => CV_REJECTION);
+      const { service, save } = setup(MARKDOWN, guard);
+      await save();
+
+      expect(await service.indexDocument("factura/tarifs")).toMatchObject({ status: "indexed" });
+      expect(guard.checked).toEqual([]);
+    });
+
+    it("à la publication, pas de second contrôle : même contenu, déjà contrôlé", async () => {
+      const guard = new StubGuard();
+      const { service, saveUpload, documents } = setup(MARKDOWN, guard);
+      await saveUpload();
+      await service.indexDocument("factura/tarifs");
+      await documents.publish("factura/tarifs", "factura", "admin-2", "h1");
+
+      await service.indexDocument("factura/tarifs");
+
+      expect(guard.checked).toHaveLength(1); // le contrôle de l'import, pas un de plus
+    });
+
+    it("pas de garde-fou configuré + import web → 'failed', jamais indexé sans contrôle (fail closed)", async () => {
+      const { service, saveUpload, chunks } = setup(MARKDOWN, null);
+      await saveUpload();
+
+      expect(await service.indexDocument("factura/tarifs")).toMatchObject({ status: "failed", error: expect.stringMatching(/contrôle automatique/) });
+      expect(chunks.rows.size).toBe(0);
+    });
+
+    it("LLM en erreur définitive (réponse inutilisable) → 'failed' tout de suite, sans réessayer", async () => {
+      const guard = new StubGuard(async () => {
+        throw new LlmError("invalid_output", "Classification coupée");
+      });
+      const { service, saveUpload, chunks } = setup(MARKDOWN, guard);
+      await saveUpload();
+
+      const outcome = await service.indexDocument("factura/tarifs", { isLastAttempt: false });
+
+      expect(outcome).toMatchObject({ status: "failed" });
+      expect(chunks.rows.size).toBe(0);
+    });
+
+    it("LLM surchargé (passager) → l'erreur est relancée : la file réessaiera", async () => {
+      const guard = new StubGuard(async () => {
+        throw new LlmError("overloaded", "529");
+      });
+      const { service, saveUpload, documents } = setup(MARKDOWN, guard);
+      await saveUpload();
+
+      await expect(service.indexDocument("factura/tarifs", { isLastAttempt: false })).rejects.toThrow("529");
+      expect((await documents.findById("factura/tarifs"))?.status).toBe("processing");
+    });
+  });
+
+  describe("5.5d : lecture complète en mode signalement", () => {
+    it("un import web accepté est relu en ENTIER (tous ses chunks) ; les signalements sont enregistrés, le document est indexé", async () => {
+      const guard = new StubGuard(undefined, async (chunks) => ({
+        ...NO_FLAGS, flags: [{ chunkId: chunks[1]!.id, reason: "Cite un client nommé et son litige." }],
+      }));
+      const { service, saveUpload, documents } = setup(MARKDOWN, guard);
+      await saveUpload();
+
+      expect(await service.indexDocument("factura/tarifs")).toMatchObject({ status: "indexed" }); // signaler ne bloque pas
+      expect(guard.reviewed).toEqual([["factura/tarifs#0", "factura/tarifs#1"]]);
+      expect((await documents.findById("factura/tarifs"))?.review?.flags).toEqual([
+        { chunkId: "factura/tarifs#1", reason: "Cite un client nommé et son litige." },
+      ]);
+    });
+
+    it("relecture impossible → indexé quand même, mais l'échec est ENREGISTRÉ (l'écran le dira)", async () => {
+      const guard = new StubGuard(undefined, async () => {
+        throw new LlmError("overloaded", "529");
+      });
+      const { service, saveUpload, documents } = setup(MARKDOWN, guard);
+      await saveUpload();
+
+      expect(await service.indexDocument("factura/tarifs")).toMatchObject({ status: "indexed" });
+      expect((await documents.findById("factura/tarifs"))?.review).toMatchObject({ status: "failed", flags: [] });
+    });
+
+    it("pas de 2e relecture : ni au réessai de la file, ni à la publication, ni pour un document du dépôt", async () => {
+      const guard = new StubGuard();
+      const { service, saveUpload, save, documents } = setup(MARKDOWN, guard);
+      await saveUpload();
+      await service.indexDocument("factura/tarifs");
+      await service.indexDocument("factura/tarifs"); // la file relance la même tâche
+      await documents.publish("factura/tarifs", "factura", "admin-2", "h1");
+      await service.indexDocument("factura/tarifs");
+      expect(guard.reviewed).toHaveLength(1);
+
+      await documents.delete("factura/tarifs", "factura");
+      await save(); // un document du dépôt Git
+      await service.indexDocument("factura/tarifs");
+      expect(guard.reviewed).toHaveLength(1);
+    });
   });
 
   describe("5.3c : PDF", () => {

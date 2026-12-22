@@ -78,6 +78,7 @@ export interface ChunkView {
   text: string;
   audience: Audience;
   trust: Trust;
+  context: string | null; // 5.7e-2 : l'étiquette écrite par le LLM pour la RECHERCHE (null = pas encore de contexte)
 }
 
 export interface ChunkListPage {
@@ -236,7 +237,7 @@ export class KnowledgeDocumentService {
 
     const page = await this.chunks.listByDocument(id, auth.tenantId, afterPosition, query.limit);
     const items = page.chunks.slice(0, query.limit).map(({ chunk, position }): ChunkView => ({
-      id: chunk.id, position, section: chunk.section, text: chunk.text, audience: chunk.audience, trust: chunk.trust,
+      id: chunk.id, position, section: chunk.section, text: chunk.text, audience: chunk.audience, trust: chunk.trust,context: chunk.context ?? null,
     }));
     const last = items.at(-1);
     return {

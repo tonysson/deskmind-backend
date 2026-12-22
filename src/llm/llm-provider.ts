@@ -4,7 +4,8 @@ export type LlmRole = "user" | "assistant";
 // Un message n'est plus forcément du texte : il peut contenir une DEMANDE d'outil (du modèle)
 // ou un RÉSULTAT d'outil (de notre code).
 export type LlmContentBlock =
-  | { type: "text"; text: string }
+  // 5.7d : cache = « tout le prompt JUSQU'À ce bloc compris » peut être mis en cache par le fournisseur (prompt caching).
+  | { type: "text"; text: string; cache?: boolean }
   | { type: "tool_use"; id: string; name: string; input: unknown } // le modèle demande un outil
   | { type: "tool_result"; toolUseId: string; content: string; isError?: boolean } // notre code répond
   // La réflexion du modèle (Claude « pense » avant de répondre). Contenu OPAQUE, propre au fournisseur :
@@ -36,14 +37,19 @@ export interface LlmRequest {
   tools?: LlmToolDefinition[];
   maxTokens: number; // plafond de TOUTE la sortie : réflexion + texte + demandes d'outils
   effort?: LlmEffort; // combien le modèle réfléchit. Absent = le défaut du modèle (medium pour Haiku 5.5)
+  // Sorties structurées : JSON Schema que le TEXTE de la réponse doit respecter. Le fournisseur le garantit
+  // (décodage contraint), au lieu de l'espérer d'une consigne « réponds en JSON ».
   outputSchema?: Record<string, unknown>;
 }
 
 export type LlmEffort = "low" | "medium" | "high";
 
 export interface LlmUsage {
-  inputTokens: number;
+  inputTokens: number; // les tokens lus au prix normal (HORS cache)
   outputTokens: number;
+  // 5.7d : prompt caching. Absents quand le cache n'a pas servi.
+  cacheWriteTokens?: number; // écrits dans le cache à ce tour (un peu plus cher que le prix normal)
+  cacheReadTokens?: number; // relus depuis le cache (beaucoup moins cher)
 }
 
 export type LlmStopReason = "end_turn" | "tool_use" | "max_tokens" | "other";

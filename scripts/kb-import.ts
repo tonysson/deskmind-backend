@@ -14,7 +14,10 @@ import { createPool, databaseUrlFromEnv } from "../src/db/pool.js";
 import { OpenAiEmbeddingProvider } from "../src/embeddings/openai-embedding-provider.js";
 import { PgBossIndexingQueue } from "../src/jobs/indexing-queue.js";
 import { parse as parseYaml } from "yaml";
+import { ChunkContextualizer } from "../src/knowledge/chunk-contextualizer.js";
 import { parseDocumentMetadata, parseKnowledgeDocument } from "../src/knowledge/parse-document.js";
+import { createLlm } from "../src/llm/create-llm-provider.js";
+import { LlmUsageLog } from "../src/llm/llm-usage-log.js";
 import { createLogger } from "../src/observability/logger.js";
 import { PgKnowledgeChunkRepository } from "../src/repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "../src/repositories/knowledge-document-repository.js";
@@ -28,11 +31,16 @@ const pool = createPool(databaseUrlFromEnv());
 const boss = async ? new PgBoss({ connectionString: databaseUrlFromEnv(), max: 2 }) : undefined;
 const embeddings = new OpenAiEmbeddingProvider(new OpenAI());
 const documents = new PgKnowledgeDocumentRepository(pool);
+// 5.7e : le LLM qui écrit le contexte de chaque chunk. Son coût total est affiché à la fin.
+const llmUsage = new LlmUsageLog();
+const { llm } = createLlm(process.env, llmUsage);
 const ingestion = new KnowledgeIngestionService(
   documents,
   new PgKnowledgeChunkRepository(pool),
   () => embeddings, // le script indexe un document à la fois : une seule instance suffit, son total est affiché à la fin
   createLogger({ ...process.env, LOG_LEVEL: "warn" }), // le tableau ci-dessous suffit ; on garde les avertissements
+  null, // 5.5c : pas de garde-fou ici : kb:import n'indexe que des documents du dépôt (relus en revue de code)
+  llm.name === "fake" ? null : new ChunkContextualizer(llm), // 5.7e : sans vrai LLM, on garde les contextes encore valables
 );
 
 const sha256 = (...parts: (Buffer | string)[]) => {
@@ -130,6 +138,8 @@ try {
       `${counts.unchanged} inchangés, ${counts.failed} en échec · ${seconds} s`,
   );
   console.log(`Embeddings : ${embeddings.usage.tokens} tokens, ${embeddings.usage.costUsd?.toFixed(5)} $`);
+  const contexts = llmUsage.summary(); // 5.7e
+  console.log(`Contextes (LLM) : ${contexts.calls} appels, ${contexts.failures} en échec, ${contexts.costUsd.toFixed(5)} $`);
   if (counts.failed > 0) process.exitCode = 1; // la CI doit voir l'échec
 } finally {
   await boss?.stop({ graceful: false }); // un producteur n'a rien en cours : on ferme tout de suite

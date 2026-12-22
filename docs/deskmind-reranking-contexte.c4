@@ -1,0 +1,111 @@
+// DeskMind : le reranking et le contextual retrieval (leçon 5, étape 5.7).
+// Complète deskmind-reecriture.c4 (question) et deskmind-ingestion.c4 (documents).
+// Deux moments différents : le CONTEXTE est écrit à l'INDEXATION (une fois), le RERANKING se fait à chaque QUESTION.
+// Mesuré chez Teyi : réécriture + rerank = Recall@5 1,000 sur les 2 jeux ; le contexte n'ajoute pas de gain visible (gardé activé, décision du 22/12).
+ 
+model {
+ 
+  cohere = external 'Cohere Rerank' {
+    description 'API de reranking (rerank-v4.0-fast chez Teyi). Lit la question ET le passage ensemble. ≈ 250 ms, 1 unité facturée par recherche. Clé d’essai : 10 appels par minute.'
+  }
+ 
+  extend deskmind.backend {
+ 
+    rerankingRetriever = component 'RerankingRetriever · hybrid-rewrite-rerank' {
+      technology 'retrieval/reranking-retriever.ts (5.7b), branché dans server.ts (5.7c)'
+      description 'Un Retriever qui ENVELOPPE la réécriture (décorateur). Demande 20 candidats, garde les 5 meilleurs. Reclasse avec la question du client, déjà masquée. Échec → ordre de la recherche, avec la cause (fail open).'
+    }
+    cohereReranker = component 'CohereReranker' {
+      technology 'retrieval/reranker.ts (interface) + cohere-reranker.ts (5.7a)'
+      description 'Timeout 3 s, aucun réessai. Traduit les pannes en RerankError : timeout, rate_limited, auth, unavailable, invalid_request.'
+    }
+    indexedText = component 'indexedText' {
+      technology 'retrieval/retriever.ts'
+      description 'LE texte que la recherche lit côté Node : titre + section + contexte + texte. Utilisé pour l’embedding et pour le reranker.'
+    }
+    kbReindex = component 'kb:reindex' {
+      technology 'scripts/kb-reindex.ts (5.7f)'
+      description 'Réindexe les documents déjà validés quand la FAÇON d’indexer change (prompt, modèle). Affiche le rapport du service. Relancé : 0 appel LLM.'
+    }
+  }
+ 
+  extend deskmind.worker {
+ 
+    contextualizeStep = component 'contextualizeChunks' {
+      technology 'knowledge/contextualize-chunks.ts (5.7e)'
+      description 'Reprend le contexte en base si document, chunk et version du prompt n’ont pas changé (context_hash). Un seul chunk → pas de contexte. LLM en échec → indexé sans contexte, avec la cause (fail open).'
+    }
+    chunkContextualizer = component 'ChunkContextualizer' {
+      technology 'knowledge/chunk-contextualizer.ts + prompts/contextualize-chunk.ts (5.7d)'
+      description '1 appel LLM par chunk, avec le document entier en cache : le 1er appel écrit le cache, les suivants le relisent. Données personnelles masquées. Document > 60 000 caractères : chunks voisins seulement.'
+    }
+  }
+ 
+  // À la question
+  deskmind.backend.askService -> deskmind.backend.rerankingRetriever 'search(question masquée, filtre JWT, 5)'
+  deskmind.backend.rerankingRetriever -> deskmind.backend.rewritingRetriever 'search(…, 20 candidats), même filtre'
+  deskmind.backend.rerankingRetriever -> deskmind.backend.indexedText 'texte de chaque candidat'
+  deskmind.backend.rerankingRetriever -> deskmind.backend.cohereReranker 'rerank(question, 20 textes, 5)'
+  deskmind.backend.cohereReranker -> cohere 'POST rerank' {
+    technology 'HTTPS'
+  }
+ 
+  // À l'indexation
+  deskmind.worker.ingestionService -> deskmind.worker.contextualizeStep 'APRÈS les garde-fous, AVANT les embeddings'
+  deskmind.worker.contextualizeStep -> deskmind.worker.chunkContextualizer 'seulement les chunks sans contexte valable'
+  deskmind.worker.chunkContextualizer -> llm 'kb.contextualize_chunk, effort low, prompt caching'
+  deskmind.worker.indexChunks -> deskmind.backend.indexedText 'texte à embedder'
+  deskmind.backend.kbReindex -> deskmind.backend.documentRepository 'listForReindex : dépôt Git ou publiés'
+  deskmind.backend.kbReindex -> deskmind.worker.ingestionService 'indexDocument, un document à la fois'
+}
+ 
+views {
+ 
+  view reranking {
+    title 'Reranking dans /ask (5.7)'
+    description 'Trois couches emboîtées : reranking(réécriture(hybride)). Chacune ne connaît que l’interface Retriever.'
+    include deskmind.backend.askService, deskmind.backend.rerankingRetriever, deskmind.backend.cohereReranker
+    include deskmind.backend.rewritingRetriever, deskmind.backend.queryRewriter, deskmind.backend.retriever
+    include deskmind.backend.indexedText, deskmind.db, llm, cohere, openaiEmbeddings
+  }
+ 
+  view contextualRetrieval {
+    title 'Contextual retrieval à l’indexation (5.7)'
+    description 'Le LLM écrit une phrase qui situe chaque passage. Elle sert à la RECHERCHE, elle n’est jamais envoyée au LLM de réponse.'
+    include deskmind.worker.ingestionService, deskmind.worker.chunker, deskmind.worker.contextualizeStep
+    include deskmind.worker.chunkContextualizer, deskmind.worker.indexChunks
+    include deskmind.backend.kbReindex, deskmind.backend.documentRepository, deskmind.backend.chunkRepository
+    include deskmind.backend.indexedText, deskmind.backend.embeddingProvider, deskmind.db, llm, openaiEmbeddings
+  }
+ 
+  dynamic view questionReclassee {
+    title 'Une question, de la réécriture au reranking (5.7c)'
+    description 'Mesuré chez Teyi : réécriture 1 358 ms, reranking 272 ms pour 20 candidats, 0 repli.'
+ 
+    deskmind.backend.askService -> deskmind.backend.rerankingRetriever 'search(question masquée, filtre, 5)'
+    deskmind.backend.rerankingRetriever -> deskmind.backend.rewritingRetriever 'search(question, filtre, 20)'
+    deskmind.backend.rewritingRetriever -> deskmind.backend.queryRewriter 'rewrite → 1 à 3 requêtes'
+    deskmind.backend.rewritingRetriever -> deskmind.backend.retriever 'chaque requête, en parallèle, même filtre'
+    deskmind.backend.retriever -> deskmind.db 'searchHybrid (sens + mots, contexte compris)'
+    deskmind.backend.rewritingRetriever -> deskmind.backend.rerankingRetriever 'fusion RRF → 20 candidats'
+    deskmind.backend.rerankingRetriever -> deskmind.backend.cohereReranker 'question + 20 textes'
+    deskmind.backend.cohereReranker -> cohere 'rerank'
+    deskmind.backend.cohereReranker <- cohere 'positions + pertinence (0 à 1)'
+    deskmind.backend.rerankingRetriever -> deskmind.backend.askService '5 meilleurs chunks ; log kb.rerank (warn + cause si repli)'
+  }
+ 
+  dynamic view ecrireContexte {
+    title 'Écrire les contextes d’un document (5.7e)'
+    description 'Premier passage payant, passages suivants gratuits tant que rien ne change.'
+ 
+    deskmind.worker.ingestionService -> deskmind.backend.chunkRepository 'fingerprints : contextes et empreintes déjà en base'
+    deskmind.worker.ingestionService -> deskmind.worker.contextualizeStep '5 chunks'
+    deskmind.worker.contextualizeStep -> deskmind.worker.chunkContextualizer 'chunks sans contexte valable'
+    deskmind.worker.chunkContextualizer -> llm '1er chunk SEUL : le document entre dans le cache'
+    deskmind.worker.chunkContextualizer -> llm 'les autres, 5 à la fois : ils relisent le cache'
+    deskmind.worker.ingestionService -> deskmind.worker.indexChunks 'chunks + contextes'
+    deskmind.worker.indexChunks -> deskmind.backend.embeddingProvider 'titre + section + contexte + texte'
+    deskmind.worker.indexChunks -> deskmind.backend.chunkRepository 'upsert ; PostgreSQL recalcule search_vector'
+  }
+}
+ 

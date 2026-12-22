@@ -1,13 +1,16 @@
 import type pg from "pg";
+import type { PersonalDataKind } from "../knowledge/detect-personal-data.js";
 import type { DocumentMetadata } from "../types/knowledge.js";
 import type { PageDirection, PageKey } from "../types/page.js";
+import type { ContextReport } from "../knowledge/contextualize-chunks.js";
 
 // 5.1b : la vie d'un document importé.
 //   queued      → déposé, en attente d'indexation
 //   processing  → en cours (découpe + embeddings)
 //   indexed     → ses chunks sont en base et cherchables
 //   failed      → l'indexation a échoué ; `error` dit pourquoi
-export const DOCUMENT_STATUSES = ["queued", "processing", "indexed", "failed"] as const;
+//   rejected    → 5.5c : lu, puis REFUSÉ par le garde-fou d'import ; `rejection` dit pourquoi. Rien n'est indexé.
+export const DOCUMENT_STATUSES = ["queued", "processing", "indexed", "failed", "rejected"] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
 // 5.3c : + les PDF.
@@ -28,6 +31,38 @@ export interface IndexRun {
   costUsd: number | null; // null = prix inconnu pour ce modèle
   durationMs: number;
   embeddingModel: string;
+  context?: ContextReport; // 5.7e : les contextes écrits ou repris à ce passage (absent avant la 5.7e)
+}
+
+// 5.5c : pourquoi le garde-fou a refusé le document. Deux formes, selon l'étape qui a dit non.
+// Ce qui est montré à l'admin : des TYPES et des COMPTES, des exemples masqués. Jamais une donnée en clair.
+export type DocumentRejection =
+  | {
+      stage: "personal_data"; // 1re étape : règles locales, sur TOUT le document
+      reason: string; // la phrase pour l'admin
+      findings: { kind: PersonalDataKind; count: number; examples: string[] }[]; // examples = valeurs masquées
+    }
+  | {
+      stage: "classification"; // 2e étape : le LLM, sur le début du document
+      reason: string; // notre phrase (décidée par le code)
+      kind: string; // la nature du document selon le LLM (« CV », « facture client »…)
+      modelReason: string; // la justification du LLM, telle quelle
+      supportDocument: boolean;
+      aboutPerson: boolean;
+      suspiciousInstructions: boolean;
+      model: string;
+    };
+
+// 5.5d : la LECTURE COMPLÈTE par le LLM, en mode signalement (elle ne refuse jamais).
+// flags = les chunks qui parlent d'une personne identifiable, à vérifier par l'admin avant de publier.
+export interface DocumentReview {
+  status: "done" | "failed"; // failed = la lecture n'a pas pu se faire : l'admin doit le savoir
+  flags: { chunkId: string; reason: string }[];
+  windows: number; // nombre d'appels au LLM (fenêtres de chunks consécutifs)
+  model: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null; // null = prix inconnu pour ce modèle
 }
 
 export interface KnowledgeDocumentRecord {
@@ -50,6 +85,8 @@ export interface KnowledgeDocumentRecord {
   indexReport: IndexRun | null; // 5.4b-2 : null tant que le worker n'est jamais passé
   embeddingTokensTotal: number; // 5.4b-2 : cumul de tous les passages depuis l'import
   embeddingCostUsdTotal: number;
+  rejection: DocumentRejection | null; // 5.5c : rempli seulement quand status = 'rejected'
+  review: DocumentReview | null; // 5.5d : null = pas (encore) relu en entier (document du dépôt, ou en cours)
 }
 
 // Pour une LISTE : tout sauf les octets du fichier et les métadonnées (inutile de lire 31 fichiers pour un tableau).
@@ -110,6 +147,10 @@ export interface KnowledgeDocumentRepository {
   // 5.4b-2 : `run` = le rapport du passage, enregistré et ajouté aux cumuls.
   markIndexed(id: string, contentHash: string, chunkCount: number, run?: IndexRun): Promise<boolean>;
   markFailed(id: string, contentHash: string, error: string): Promise<boolean>;
+  // 5.5c : refusé par le garde-fou. `error` reçoit aussi la phrase (les écrans d'avant l'affichent déjà).
+  markRejected(id: string, contentHash: string, rejection: DocumentRejection): Promise<boolean>;
+  // 5.5d : la relecture de CETTE version. Gardée jusqu'au prochain fichier différent (save l'efface).
+  saveReview(id: string, contentHash: string, review: DocumentReview): Promise<boolean>;
   // 5.1d-2 : l'écran d'admin. 5.2d : paginé (curseur) et filtré.
   listPage(tenantId: string, query: DocumentPageQuery): Promise<DocumentPage>;
   counts(tenantId: string): Promise<DocumentCounts>;
@@ -139,6 +180,8 @@ interface DocumentRow {
   index_report: IndexRun | null; // jsonb : déjà un objet
   embedding_tokens_total: string; // bigint et numeric arrivent en TEXTE (pg ne les convertit pas, pour ne rien arrondir)
   embedding_cost_usd_total: string;
+  rejection: DocumentRejection | null; // jsonb : déjà un objet
+  review: DocumentReview | null; // jsonb
 }
 
 function toRecord(r: DocumentRow): KnowledgeDocumentRecord {
@@ -148,11 +191,13 @@ function toRecord(r: DocumentRow): KnowledgeDocumentRecord {
     uploadedBy: r.uploaded_by, origin: r.origin, publishedBy: r.published_by, publishedAt: r.published_at,
     updatedAt: r.updated_at, indexedAt: r.indexed_at, indexReport: r.index_report,
     embeddingTokensTotal: Number(r.embedding_tokens_total), embeddingCostUsdTotal: Number(r.embedding_cost_usd_total),
+    rejection: r.rejection,
+    review: r.review,
   };
 }
 
 const SUMMARY_COLUMNS = `id, tenant_id, filename, content_type, content_hash, status, error, chunk_count, uploaded_by,
-  origin, published_by, published_at, updated_at, indexed_at, index_report, embedding_tokens_total, embedding_cost_usd_total`;
+  origin, published_by, published_at, updated_at, indexed_at, index_report, embedding_tokens_total, embedding_cost_usd_total, rejection, review`;
 
 type Queryable = Pick<pg.Pool, "query">;
 
@@ -163,7 +208,7 @@ const FILTER_SQL: Record<DocumentFilter | "in_progress", string> = {
   published: "origin = 'upload' AND published_at IS NOT NULL",
   repository: "origin = 'repository'",
   pending_review: "origin = 'upload' AND published_at IS NULL",
-  failed: "status = 'failed'",
+  failed: "status IN ('failed', 'rejected')", // 5.5c : un document refusé ne doit pas se perdre non plus
   in_progress: "status IN ('queued', 'processing')",
 };
 
@@ -196,7 +241,7 @@ export class PgKnowledgeDocumentRepository implements KnowledgeDocumentRepositor
           SET filename = EXCLUDED.filename, content_type = EXCLUDED.content_type, content = EXCLUDED.content,
               metadata = EXCLUDED.metadata, content_hash = EXCLUDED.content_hash, uploaded_by = EXCLUDED.uploaded_by, origin = EXCLUDED.origin,
               published_by = NULL, published_at = NULL,
-              status = 'queued', error = NULL, updated_at = now()
+              status = 'queued', error = NULL, rejection = NULL, review = NULL, updated_at = now()
         WHERE knowledge_documents.tenant_id = EXCLUDED.tenant_id      -- jamais écraser le document d'un autre tenant
           AND (knowledge_documents.content_hash <> EXCLUDED.content_hash
                OR knowledge_documents.status = 'failed')
@@ -220,7 +265,7 @@ export class PgKnowledgeDocumentRepository implements KnowledgeDocumentRepositor
   }
 
   async markProcessing(id: string, contentHash: string): Promise<boolean> {
-    return this.transition(id, contentHash, "status = 'processing', error = NULL");
+    return this.transition(id, contentHash, "status = 'processing', error = NULL, rejection = NULL");
   }
 
   async markIndexed(id: string, contentHash: string, chunkCount: number, run?: IndexRun): Promise<boolean> {
@@ -237,6 +282,23 @@ export class PgKnowledgeDocumentRepository implements KnowledgeDocumentRepositor
 
   async markFailed(id: string, contentHash: string, error: string): Promise<boolean> {
     return this.transition(id, contentHash, "status = 'failed', error = $3", [error]);
+  }
+
+  // 5.5c : chunk_count = 0 : le service a déjà retiré les chunks d'une éventuelle version précédente.
+  async markRejected(id: string, contentHash: string, rejection: DocumentRejection): Promise<boolean> {
+    return this.transition(id, contentHash, "status = 'rejected', error = $3, rejection = $4::jsonb, chunk_count = 0", [
+      rejection.reason,
+      JSON.stringify(rejection),
+    ]);
+  }
+
+  // Pas de changement de statut ni de updated_at : la relecture accompagne l'indexation, elle ne la remplace pas.
+  async saveReview(id: string, contentHash: string, review: DocumentReview): Promise<boolean> {
+    const { rowCount } = await this.db.query(
+      "UPDATE knowledge_documents SET review = $3::jsonb WHERE id = $1 AND content_hash = $2",
+      [id, contentHash, JSON.stringify(review)],
+    );
+    return rowCount === 1;
   }
 
   // 5.2d : une page de documents, du plus récent au plus ancien. 5.2e : dans les deux sens + recherche.
@@ -303,6 +365,25 @@ export class PgKnowledgeDocumentRepository implements KnowledgeDocumentRepositor
       [tenantId],
     );
     return rows[0] ?? { total: 0, inProgress: 0, failed: 0, pendingReview: 0 };
+  }
+
+  // 5.7f : les documents à réindexer en masse (script kb:reindex), tous tenants ou un seul.
+  // Pas dans l'interface : c'est un outil d'exploitation, pas un besoin de l'application.
+  // - reindexable : indexés ET déjà validés (dépôt Git, ou import publié) : ils ne repassent pas par le garde-fou.
+  // - awaitingReview : importés par le web, pas encore publiés. On les laisse : le garde-fou n'a pas à repayer,
+  //   et ils seront réindexés (avec leurs contextes) à la publication.
+  async listForReindex(tenantId?: string): Promise<{ reindexable: string[]; awaitingReview: string[] }> {
+    const { rows } = await this.db.query<{ id: string; reviewed: boolean }>(
+      `SELECT id, (origin = 'repository' OR published_at IS NOT NULL) AS reviewed
+         FROM knowledge_documents
+        WHERE status = 'indexed' AND ($1::text IS NULL OR tenant_id = $1)
+        ORDER BY id`,
+      [tenantId ?? null],
+    );
+    return {
+      reindexable: rows.filter((r) => r.reviewed).map((r) => r.id),
+      awaitingReview: rows.filter((r) => !r.reviewed).map((r) => r.id),
+    };
   }
 
   // TOUTES les conditions dans le WHERE : vérifier puis écrire en deux requêtes laisserait une fenêtre

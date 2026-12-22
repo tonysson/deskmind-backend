@@ -5,6 +5,12 @@ import { PgBoss } from "pg-boss";
 import { createPool, databaseUrlFromEnv } from "./db/pool.js";
 import { OpenAiEmbeddingProvider } from "./embeddings/openai-embedding-provider.js";
 import { startIndexingWorker } from "./jobs/indexing-queue.js";
+import { ChunkContextualizer } from "./knowledge/chunk-contextualizer.js";
+import { DocumentClassifier } from "./knowledge/document-classifier.js";
+import { ImportGuard } from "./knowledge/import-guard.js";
+import { PersonalDataReviewer } from "./knowledge/personal-data-review.js";
+import { createLlm } from "./llm/create-llm-provider.js";
+import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
@@ -18,12 +24,22 @@ const pool = createPool(databaseUrl);
 const boss = new PgBoss({ connectionString: databaseUrl, max: 4 });
 boss.on("error", (err) => logger.error({ event: "pgboss.error", err }, "erreur pg-boss")); // sinon : crash du processus
 
+// 5.5c : le garde-fou d'import a besoin du LLM (classification 5.5b). Même assemblage que l'API :
+// réessais + compteur de coût, et chaque appel journalisé (operation "kb.classify_document").
+// Avec LLM_PROVIDER=fake, le faux LLM ne sait pas classer : les imports web finissent en « Échec » (jamais indexés).
+const { llm } = createLlm(process.env, new LlmCallLogger(logger));
+// 5.5d : + la lecture complète en mode signalement (même LLM).
+const guard = new ImportGuard(new DocumentClassifier(llm), new PersonalDataReviewer(llm));
+
 const openai = new OpenAI(); // UN client (ses connexions HTTP sont partagées)…
 const ingestion = new KnowledgeIngestionService(
   new PgKnowledgeDocumentRepository(pool),
   new PgKnowledgeChunkRepository(pool),
   () => new OpenAiEmbeddingProvider(openai), // … mais un fournisseur (et donc un compteur de tokens) par document
   logger,
+  guard,
+  // 5.7e : le contexte de chaque chunk (même LLM). Le faux LLM écrirait « Réponse factice » dans l'index : pas de contexte.
+  llm.name === "fake" ? null : new ChunkContextualizer(llm),
 );
 
 const concurrency = Number(process.env.WORKER_CONCURRENCY ?? 4);

@@ -12,6 +12,8 @@ import type {
   DocumentFilter,
   DocumentPage,
   DocumentPageQuery,
+  DocumentRejection,
+  DocumentReview,
   IndexRun,
   KnowledgeDocumentRecord,
   KnowledgeDocumentRepository,
@@ -28,7 +30,13 @@ export class InMemoryChunkRepository implements KnowledgeChunkRepository {
     return new Map(
       [...this.rows]
         .filter(([, r]) => r.chunk.documentId === documentId)
-        .map(([id, r]) => [id, { contentHash: r.contentHash, embeddingModel: r.embeddingModel, embeddingHash: r.embeddingHash ?? null }]),
+        .map(([id, r]) => [
+          id,
+          {
+            contentHash: r.contentHash, embeddingModel: r.embeddingModel, embeddingHash: r.embeddingHash ?? null,
+            context: r.chunk.context ?? null, contextHash: r.chunk.contextHash ?? null, // 5.7e
+          },
+        ]),
     );
   }
   async upsert(rows: StoredChunk[]): Promise<void> {
@@ -79,7 +87,7 @@ export class InMemoryDocumentRepository implements KnowledgeDocumentRepository {
       return { changed: false, status: before.status };
     }
     this.rows.set(doc.id, {
-      ...doc, metadata: doc.metadata ?? null, status: "queued", error: null, chunkCount: before?.chunkCount ?? null,
+      ...doc, metadata: doc.metadata ?? null, status: "queued", error: null, rejection: null, review: null, chunkCount: before?.chunkCount ?? null,
       publishedBy: null, publishedAt: null, // un nouveau contenu efface la publication
       updatedAt: new Date(), indexedAt: before?.indexedAt ?? null,
       indexReport: before?.indexReport ?? null,
@@ -91,7 +99,7 @@ export class InMemoryDocumentRepository implements KnowledgeDocumentRepository {
     return this.rows.get(id) ?? null;
   }
   async markProcessing(id: string, contentHash: string): Promise<boolean> {
-    return this.update(id, contentHash, { status: "processing", error: null });
+    return this.update(id, contentHash, { status: "processing", error: null, rejection: null });
   }
   async markIndexed(id: string, contentHash: string, chunkCount: number, run?: IndexRun): Promise<boolean> {
     const row = this.rows.get(id);
@@ -103,6 +111,17 @@ export class InMemoryDocumentRepository implements KnowledgeDocumentRepository {
   }
   async markFailed(id: string, contentHash: string, error: string): Promise<boolean> {
     return this.update(id, contentHash, { status: "failed", error });
+  }
+  // 5.5c : comme le SQL : la phrase dans error, le détail dans rejection, 0 chunk.
+  async markRejected(id: string, contentHash: string, rejection: DocumentRejection): Promise<boolean> {
+    return this.update(id, contentHash, { status: "rejected", error: rejection.reason, rejection, chunkCount: 0 });
+  }
+  // 5.5d : comme le SQL : ni statut ni date changés.
+  async saveReview(id: string, contentHash: string, review: DocumentReview): Promise<boolean> {
+    const row = this.rows.get(id);
+    if (!row || row.contentHash !== contentHash) return false;
+    this.rows.set(id, { ...row, review });
+    return true;
   }
   // Même tri, mêmes filtres et même règle de curseur que le SQL. Ici, la clé de tri est la date ISO.
   async listPage(tenantId: string, query: DocumentPageQuery): Promise<DocumentPage> {
@@ -167,7 +186,7 @@ export class InMemoryDocumentRepository implements KnowledgeDocumentRepository {
 
 function matches(d: KnowledgeDocumentRecord, filter: DocumentFilter | "in_progress"): boolean {
   if (filter === "in_progress") return d.status === "queued" || d.status === "processing";
-  if (filter === "failed") return d.status === "failed";
+  if (filter === "failed") return d.status === "failed" || d.status === "rejected"; // 5.5c : comme le SQL
   if (filter === "pending_review") return d.origin === "upload" && d.publishedAt === null;
   if (filter === "published") return d.origin === "upload" && d.publishedAt !== null;
   if (filter === "repository") return d.origin === "repository";

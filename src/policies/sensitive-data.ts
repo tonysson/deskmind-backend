@@ -21,7 +21,8 @@ const IBAN = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){11,30}\b/g;
 // Prix : un SIRET (14 chiffres) sera masqué à tort. On préfère masquer un SIRET que laisser passer une carte.
 // (?<!\d) et (?!\d) plutôt que \b : « carte4970… » colle la carte à un mot, et \b n'y voit pas de frontière (3.7g).
 const CARD = /(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g;
-const API_KEY = /\bfk_(?:live|test)_[A-Za-z0-9]{6,}\b/g;
+// 5.5a : exportée, l'import de documents la réutilise (une clé dans un document = un secret qui fuit).
+export const API_KEY = /\bfk_(?:live|test)_[A-Za-z0-9]{6,}\b/g;
 // Mot de passe : « mot de passe : X », « password = X »… le séparateur explicite suffit.
 const PASSWORD_EXPLICIT = /\b(mot de passe|password|mdp)(\s*(?:est|is|:|=)\s*)(\S+)/gi;
 // Sans séparateur (« mon mot de passe Soleil2026! ») : seulement si la valeur a un chiffre ou un symbole,

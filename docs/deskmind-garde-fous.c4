@@ -1,0 +1,115 @@
+// DeskMind : les garde-fous à l'import (leçon 5, étape 5.5). Complète deskmind-ingestion.c4 et deskmind-admin-kb.c4.
+// Règle : du moins cher au plus cher, et RIEN vers OpenAI (embeddings) avant que les contrôles aient dit oui.
+//   1. données repérables, sur TOUT le texte, en local      → refus (gratuit, déterministe)
+//   2. LLM sur les 4 000 premiers caractères, masqués        → refus (≈ 0,0002 $)
+//   3. LLM sur TOUS les chunks, par fenêtres de 15 000 car.  → signalements, jamais de refus
+// Seulement pour un import WEB pas encore publié : le dépôt Git a la revue de code, la publication garde le même contenu.
+
+model {
+
+  extend deskmind.worker {
+
+    importGuard = component 'ImportGuard' {
+      technology 'knowledge/import-guard.ts (5.5c-1, 5.5d-1)'
+      description 'Le point d’entrée des contrôles pour le service. check() : données repérables, puis classification ; renvoie null (accepté) ou le refus rédigé par NOTRE code. review() : délègue la lecture complète.'
+    }
+    detectPersonalData = component 'detect-personal-data' {
+      technology 'knowledge/detect-personal-data.ts : libphonenumber-js, ibantools, Luhn, NIR mod 97 (5.5a)'
+      description 'E-mail, téléphone (+ ou 0), IBAN, carte, n° de sécurité sociale, clé d’API, mot de passe. Sur TOUT le texte, en local. Renvoie des positions et des aperçus MASQUÉS (c…@gmail.com).'
+    }
+    documentClassifier = component 'DocumentClassifier' {
+      technology 'knowledge/document-classifier.ts + prompts/classify-document.ts (5.5b)'
+      description 'Le début (4 000 car., masqué) → sortie structurée { supportDocument, aboutPerson, suspiciousInstructions, kind, reason }. Le modèle donne des FAITS ; le code décide : accepté = support ET pas une personne ET pas d’instructions suspectes. Éval : 41/41.'
+    }
+    personalDataReviewer = component 'PersonalDataReviewer' {
+      technology 'knowledge/personal-data-review.ts + prompts/review-chunks.ts (5.5d-1)'
+      description 'Chunks consécutifs groupés en fenêtres de ≈ 15 000 car., 3 en parallèle. Le LLM liste les chunks qui parlent d’une personne identifiable. Ids filtrés sur la fenêtre, texte masqué, coût compté. SIGNALE, ne refuse jamais.'
+    }
+  }
+
+  extend deskmind.front {
+
+    rejectionPanel = component 'RejectionPanel' {
+      technology 'ChunkExplorer.tsx (5.5c-2)'
+      description 'À la place des chunks d’un document « Refusé » : types de données + exemples masqués, OU les 4 faits du LLM, sa justification et le modèle. Plus « quoi faire ».'
+    }
+    reviewPanel = component 'ReviewPanel' {
+      technology 'ChunkExplorer.tsx (5.5d-2)'
+      description 'Avant les chunks : « N passages à vérifier » (liens #N), ou « relu en entier, rien à signaler », ou « relecture indisponible ». Cartes signalées encadrées en orange ; bouton « J’ai vérifié les N passages : publier ».'
+    }
+  }
+
+  deskmind.worker.ingestionService -> importGuard 'check(filename, texte) puis, si accepté, review(filename, chunks)'
+  importGuard -> detectPersonalData 'tout le texte'
+  importGuard -> documentClassifier 'seulement si rien de repérable'
+  importGuard -> personalDataReviewer 'chunks d’un document accepté'
+  documentClassifier -> detectPersonalData 'masque avant l’envoi (défense en profondeur)'
+  personalDataReviewer -> detectPersonalData 'masque avant l’envoi'
+  documentClassifier -> llm 'kb.classify_document, effort low, outputSchema'
+  personalDataReviewer -> llm 'kb.review_chunks, 1 appel par fenêtre'
+  deskmind.worker.ingestionService -> deskmind.backend.documentRepository 'markRejected (statut rejected + rejection jsonb) ; saveReview (review jsonb)'
+  deskmind.front.chunkExplorer -> rejectionPanel 'document « Refusé »'
+  deskmind.front.chunkExplorer -> reviewPanel 'document relu en entier (review)'
+}
+
+views {
+
+  view gardeFous {
+    title 'Garde-fous à l’import (5.5)'
+    description 'Du moins cher au plus cher. Le local et le LLM sur le début REFUSENT ; la lecture complète SIGNALE. OpenAI (embeddings) n’est appelé qu’après.'
+    include kbAdmin, deskmind.front.chunkExplorer, rejectionPanel, reviewPanel
+    include deskmind.worker, deskmind.worker.ingestionService, importGuard, detectPersonalData, documentClassifier, personalDataReviewer
+    include deskmind.worker.chunker, deskmind.worker.indexChunks
+    include deskmind.backend.documentRepository, deskmind.db, llm, openaiEmbeddings
+  }
+
+  dynamic view refusLocal {
+    title 'Refus local : un CV avec coordonnées (5.5c)'
+    description 'Mesuré chez Teyi : refusé en quelques ms, AUCUN appel au LLM ni à OpenAI.'
+
+    kbAdmin -> deskmind.front.chunkExplorer 'admin-1 importe cv-camille-moreau.md'
+    deskmind.worker.ingestionService -> importGuard 'check(cv-camille-moreau.md, texte)'
+    importGuard -> detectPersonalData 'tout le texte'
+    detectPersonalData -> importGuard 'e-mail (1) c…@gmail.com, téléphone (1) 0645…90'
+    importGuard -> deskmind.worker.ingestionService 'refus stage personal_data : on s’arrête là, le LLM n’est pas payé'
+    deskmind.worker.ingestionService -> deskmind.backend.documentRepository 'supprime les anciens chunks, markRejected : statut rejected, 0 chunk'
+    deskmind.front.chunkExplorer -> rejectionPanel '« Refusé : données personnelles », exemples masqués'
+  }
+
+  dynamic view refusLlm {
+    title 'Refus par le LLM : un CV sans coordonnées (5.5c)'
+    description 'Rien de repérable : c’est le classifieur qui le reconnaît. La phrase vient du code, la justification du modèle est gardée à part.'
+
+    deskmind.worker.ingestionService -> importGuard 'check(cv-thomas-girard.md, texte)'
+    importGuard -> detectPersonalData 'tout le texte : rien'
+    importGuard -> documentClassifier 'classify(début, 4 000 car.)'
+    documentClassifier -> detectPersonalData 'masque (rien à masquer ici)'
+    documentClassifier -> llm 'claude-haiku-5-5, sortie structurée'
+    llm -> documentClassifier '{ supportDocument: false, aboutPerson: true, kind: « CV », reason: « parcours professionnel… » }'
+    documentClassifier -> importGuard 'accepted = false (décidé par le code)'
+    importGuard -> deskmind.worker.ingestionService 'refus stage classification : « porte sur une personne identifiable (CV) »'
+    deskmind.worker.ingestionService -> deskmind.backend.documentRepository 'markRejected'
+    deskmind.front.chunkExplorer -> rejectionPanel 'les 4 faits, la citation du modèle : un refus CONTESTABLE'
+  }
+
+  dynamic view signalement {
+    title 'Lecture complète : un nom en annexe (5.5d)'
+    description 'Mesuré chez Teyi : guide des relances accepté (le nom est au 4 600e caractère), chunk #8 signalé, seul sur 10 ; 1 fenêtre, 3 381 + 86 tokens, 0,00038 $.'
+
+    deskmind.worker.ingestionService -> importGuard 'check(guide-relances-impayes.md)'
+    importGuard -> detectPersonalData 'tout le texte : rien'
+    importGuard -> documentClassifier '4 000 premiers caractères : un guide de support'
+    documentClassifier -> importGuard 'accepté (il n’a pas vu l’annexe)'
+    deskmind.worker.ingestionService -> deskmind.worker.chunker '10 chunks'
+    deskmind.worker.ingestionService -> importGuard 'review(10 chunks), car review est vide pour cette version'
+    importGuard -> personalDataReviewer '10 chunks → 1 fenêtre (≈ 5 000 car.)'
+    personalDataReviewer -> llm 'kb.review_chunks : chunks en balises avec leur id'
+    llm -> personalDataReviewer '{ flags: [ #8 « une comptable nommée, son employeur, un arrêt maladie… » ] }'
+    personalDataReviewer -> importGuard 'ids filtrés sur la fenêtre, coût 0,00038 $'
+    deskmind.worker.ingestionService -> deskmind.backend.documentRepository 'saveReview (le document n’est PAS refusé)'
+    deskmind.worker.ingestionService -> deskmind.worker.indexChunks 'embeddings : seulement maintenant'
+    deskmind.worker.indexChunks -> openaiEmbeddings '10 chunks'
+    deskmind.front.chunkExplorer -> reviewPanel '« 1 passage à vérifier avant de publier », carte #8 encadrée'
+    kbAdmin -> reviewPanel 'admin-2 décide : corriger la source, ou « J’ai vérifié le passage : publier »'
+  }
+}

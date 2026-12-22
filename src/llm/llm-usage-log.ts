@@ -7,6 +7,8 @@ export interface LlmCallRecord {
   latencyMs: number;
   inputTokens: number;
   outputTokens: number;
+  cacheWriteTokens?: number; // 5.7d : prompt caching (absent = pas de cache)
+  cacheReadTokens?: number;
   costUsd: number | undefined;
   stopReason?: string;
   error?: string;
