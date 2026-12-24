@@ -44,6 +44,11 @@ import { type CachedAnswer, CachedAskService } from "./services/cached-ask-servi
 import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
+import { ConversationService } from "./services/conversation-service.js";
+import { PgConversationRepository } from "./repositories/conversation-repository.js";
+import { StandaloneQuestionWriter } from "./services/standalone-question-writer.js";
+import { PgFeedbackRepository } from "./repositories/feedback-repository.js";
+import { FeedbackReviewService } from "./services/feedback-review-service.js";
 
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
@@ -54,6 +59,7 @@ const tokenVerifier = new JwtTokenVerifier(process.env.JWT_SECRET ?? "");
 const ticketService = new TicketService(new InMemoryTicketRepository(seedTickets));
 const ticketSummaryService = new TicketSummaryService(ticketService, llm);
 const ticketSummaryStreamService = new TicketSummaryStreamService(ticketService, streamer);
+
 
 // RAG : UN pool PostgreSQL pour toute l'application, la recherche hybride, puis le service de questions.
 // Fail fast : sans DATABASE_URL ou OPENAI_API_KEY, le serveur refuse de démarrer (message clair tout de suite).
@@ -162,6 +168,8 @@ const server = createApp({
   ticketSummaryService,
   ticketSummaryStreamService,
   askService,
+  conversationService: new ConversationService(new PgConversationRepository(pool), logger, new StandaloneQuestionWriter(llm)),
+  feedbackReviewService: new FeedbackReviewService(new PgFeedbackRepository(pool)), // 5.9d-3
   agentService,
   knowledgeSourceService,
   knowledgeDocumentService,

@@ -4,6 +4,8 @@ import type { TokenVerifier } from "./auth/jwt.js";
 import { createAgentController } from "./controllers/agent-controller.js";
 import { createApprovalController } from "./controllers/approval-controller.js";
 import { createAskController } from "./controllers/ask-controller.js";
+import { createConversationController } from "./controllers/conversation-controller.js";
+import { createFeedbackController } from "./controllers/feedback-controller.js";
 import { createKnowledgeController } from "./controllers/knowledge-controller.js";
 import { createKnowledgeDocumentController } from "./controllers/knowledge-document-controller.js";
 import { createSearchSandboxController } from "./controllers/search-sandbox-controller.js";
@@ -16,6 +18,8 @@ import { requestContext } from "./middlewares/request-context.js";
 import type { Logger } from "./observability/logger.js";
 import { approvalRoutes } from "./routes/approval-routes.js";
 import { askRoutes } from "./routes/ask-routes.js";
+import { conversationRoutes } from "./routes/conversation-routes.js";
+import { feedbackRoutes } from "./routes/feedback-routes.js";
 import { knowledgeDocumentRoutes } from "./routes/knowledge-document-routes.js";
 import { knowledgeRoutes } from "./routes/knowledge-routes.js";
 import { searchSandboxRoutes } from "./routes/search-sandbox-routes.js";
@@ -24,6 +28,8 @@ import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { AgentService } from "./services/agent-service.js";
 import type { ApprovalService } from "./services/approval-service.js";
 import type { AskService } from "./services/ask-service.js";
+import type { ConversationService } from "./services/conversation-service.js";
+import type { FeedbackReviewService } from "./services/feedback-review-service.js";
 import type { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import type { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import type { SearchSandboxService } from "./services/search-sandbox-service.js";
@@ -36,6 +42,8 @@ export interface AppDeps {
   ticketSummaryService: TicketSummaryService;
   ticketSummaryStreamService: TicketSummaryStreamService;
   askService: Pick<AskService, "stream">; // 5.8b : le vrai service, ou celui qui l'enveloppe avec le cache
+  conversationService?: ConversationService; // 5.9a : l'historique de /ask
+  feedbackReviewService?: FeedbackReviewService; // 5.9d-3 : relire les 👎 (admin)
   agentService: AgentService;
   approvalService: ApprovalService;
   tokenVerifier: TokenVerifier;
@@ -78,6 +86,16 @@ export function createApp(deps: AppDeps) {
     ticketRoutes(createTicketController(deps), createAgentController(deps), limit),
   );
   app.use("/ask", authenticate(deps.tokenVerifier), askRoutes(createAskController(deps), limit));
+  // 5.9c : relire ses conversations.
+  if (deps.conversationService) {
+    const conversationService = deps.conversationService;
+    app.use("/conversations", authenticate(deps.tokenVerifier), conversationRoutes(createConversationController({ conversationService })));
+  }
+  // 5.9d-3 : les réponses signalées par 👎 (admin).
+  if (deps.feedbackReviewService) {
+    const feedbackReviewService = deps.feedbackReviewService;
+    app.use("/feedback", authenticate(deps.tokenVerifier), feedbackRoutes(createFeedbackController({ feedbackReviewService })));
+  }
   app.use("/approvals", authenticate(deps.tokenVerifier), approvalRoutes(createApprovalController(deps)));
   // 5.1d-2 : monté AVANT /knowledge (plus précis d'abord, même si les chemins ne se recouvrent pas).
   if (deps.knowledgeDocumentService) {

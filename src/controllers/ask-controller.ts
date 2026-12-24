@@ -8,9 +8,11 @@ import type { Logger } from "../observability/logger.js";
 import { currentContext } from "../observability/request-context.js";
 import { knowledgeFilterFor } from "../policies/knowledge-access.js";
 import type { AskService } from "../services/ask-service.js";
+import type { ConversationService } from "../services/conversation-service.js";
 
 export interface AskControllerDeps {
   askService: Pick<AskService, "stream">; // 5.8b : le vrai service, ou celui qui l'enveloppe avec le cache
+  conversationService?: ConversationService; // 5.9a : absent (certains tests) = pas d'historique
   logger: Logger;
 }
 
@@ -18,6 +20,7 @@ export interface AskControllerDeps {
 const askBody = z.object({
   question: z.string().trim().min(3, "question trop courte").max(1000, "question trop longue (1000 caractères max)"),
   scope: z.enum(["all", "public"]).default("all"),
+  conversationId: z.uuid("conversationId invalide").optional(), // 5.9a : absent = nouvelle conversation
 });
 
 export function createAskController(deps: AskControllerDeps) {
@@ -25,8 +28,11 @@ export function createAskController(deps: AskControllerDeps) {
     ask: async (req: Request, res: Response) => {
       const parsed = askBody.safeParse(req.body);
       if (!parsed.success) throw new ValidationError(z.prettifyError(parsed.error)); // un vrai 400, pas un flux
-      const { question, scope } = parsed.data;
-      const filter = knowledgeFilterFor(authOf(res), scope);
+      const { question, scope, conversationId } = parsed.data;
+      const auth = authOf(res);
+      const filter = knowledgeFilterFor(auth, scope);
+      // 5.9a : AVANT d'ouvrir le flux, pour renvoyer un vrai 404, et avant de payer quoi que ce soit.
+      if (conversationId) await deps.conversationService?.requireOwn(auth, conversationId);
 
       // L'utilisateur ferme la page : on coupe, et on ne paie pas des tokens que personne ne lira.
       const abort = new AbortController();
@@ -36,9 +42,24 @@ export function createAskController(deps: AskControllerDeps) {
 
       startSse(res);
       try {
-        for await (const event of deps.askService.stream(question, filter, abort.signal)) {
-          sendSse(res, event);
-          if (event.type === "done") {
+        // 5.9b : une question de suivi est d'abord complétée avec la conversation. Tout le reste (recherche, cache,
+        // réponse) travaille sur la question complète, sans savoir qu'il y a eu une conversation.
+        let asked = question;
+        if (conversationId && deps.conversationService) {
+          sendSse(res, { type: "status", status: "searching" }); // un appel LLM ≈ 1 s : l'écran ne doit pas rester muet
+          asked = await deps.conversationService.standaloneQuestion(conversationId, question, scope);
+        }
+        const understoodAs = asked === question ? undefined : asked;
+
+        for await (const event of deps.askService.stream(asked, filter, abort.signal)) {
+          if (event.type !== "done") {
+            sendSse(res, event);
+          } else {
+            // 5.9a : on range l'échange AVANT le done, pour que le front reçoive l'id de la conversation avec lui.
+            // Le texte est déjà à l'écran : ces quelques millisecondes ne se voient pas.
+            const saved = await deps.conversationService?.record(auth, { conversationId, question, scope, understoodAs }, event);
+            // understoodAs : l'écran pourra montrer « compris comme : … ». L'utilisateur voit si on l'a mal compris.
+            sendSse(res, { ...event, ...saved, understoodAs });
             // Une ligne par question : de quoi suivre qualité ET latence en production.
             // PAS la question elle-même : elle peut contenir des données personnelles.
             deps.logger.info(
@@ -47,6 +68,7 @@ export function createAskController(deps: AskControllerDeps) {
                 ...currentContext(),
                 scope,
                 answered: event.answered,
+                followUp: understoodAs !== undefined, // 5.9b : la question a été complétée avec la conversation
                 cached: event.cached ?? false, // 5.8b : le taux de réponses resservies se calcule avec ce champ
                 citations: event.citations.length,
                 outputFlags: event.outputFlags, // 3.7d : une alerte à surveiller (le modèle a été manipulé ?)

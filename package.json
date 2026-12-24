@@ -39,7 +39,8 @@
     "rewrite:try": "tsx --env-file-if-exists=.env scripts/rewrite-try.ts",
     "context:try": "tsx --env-file-if-exists=.env scripts/context-try.ts",
     "kb:reindex": "tsx --env-file-if-exists=.env scripts/kb-reindex.ts",
-    "eval:semantic-cache": "tsx --env-file-if-exists=.env scripts/eval-semantic-cache.ts"
+    "eval:semantic-cache": "tsx --env-file-if-exists=.env scripts/eval-semantic-cache.ts",
+    "follow-up:try": "tsx --env-file-if-exists=.env scripts/follow-up-try.ts"
   },
   "keywords": [],
   "author": "",

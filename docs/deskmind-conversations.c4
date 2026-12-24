@@ -1,0 +1,135 @@
+// DeskMind : historique et feedback de /ask (leçon 5, étape 5.9). Complète deskmind-cache.c4, deskmind-ingestion.c4 et deskmind-admin-kb.c4.
+// Idées centrales : une question de suivi est complétée AVANT la recherche ; un 👎 mène à une réparation humaine.
+
+model {
+
+  extend deskmind.front {
+    askPage = component 'Page « Poser une question »' {
+      technology 'routes/ask.tsx, AskPanel, AskComposer, ConversationList (5.9c)'
+      description 'Conversations à gauche, fil au centre, champ en bas. Une réponse en direct vient du flux ; une réponse relue vient de la base.'
+    }
+    answerFeedback = component '👍 / 👎' {
+      technology 'AnswerFeedback.tsx, use-feedback.ts (5.9d-2)'
+      description 'Enregistré au clic (mise à jour optimiste). Raison et commentaire facultatifs. Recliquer retire l’avis.'
+    }
+    flaggedAnswers = component 'Réponses signalées' {
+      technology 'routes/knowledge_.feedback.tsx, FlaggedAnswers.tsx (5.9d-4)'
+      description 'Admin seulement. Chaque carte dit par où commencer, et mène au document ou au bac à sable.'
+    }
+  }
+
+  extend deskmind.backend {
+    conversationController = component 'conversation-controller' {
+      technology '/conversations : lister, relire, supprimer, noter (5.9c, 5.9d-1)'
+      description 'Le propriétaire vient toujours du JWT.'
+    }
+    conversationService = component 'ConversationService' {
+      technology 'services/conversation-service.ts (5.9a à 5.9d)'
+      description 'Chacun ne voit que les SIENNES : conversation d’un autre ou inexistante → le même 404. Masque les données sensibles avant de ranger. Historique en panne → la réponse arrive quand même.'
+    }
+    standaloneWriter = component 'StandaloneQuestionWriter' {
+      technology 'services/standalone-question-writer.ts, Haiku (5.9b)'
+      description '« et en Business ? » + 3 derniers échanges → question complète. Contexte inutile (« merci ! ») → message d’origine. En panne → question brute.'
+    }
+    conversationRepository = component 'ConversationRepository' {
+      technology 'repositories/conversation-repository.ts'
+      description 'Tables conversations, conversation_exchanges, exchange_feedback. Filtre : tenant + utilisateur.'
+    }
+    feedbackController = component 'feedback-controller' {
+      technology 'GET /feedback, PUT /feedback/:id/reviewed (5.9d-3)'
+      description 'Relire les 👎 du tenant.'
+    }
+    feedbackReviewService = component 'FeedbackReviewService' {
+      technology 'services/feedback-review-service.ts (5.9d-3)'
+      description 'Admin de la base de connaissances seulement, sinon 403.'
+    }
+    feedbackRepository = component 'FeedbackRepository' {
+      technology 'repositories/feedback-repository.ts (5.9d-3)'
+      description 'Les 👎 non traités. Filtre : tenant. Ne renvoie jamais le nom de l’utilisateur. Index partiel.'
+    }
+  }
+
+  extend deskmind.worker {
+    conversationCleanup = component 'conversation-cleanup' {
+      technology 'jobs/conversation-cleanup.ts, cron pg-boss (5.9a-2)'
+      description 'Chaque nuit : supprime les conversations sans message depuis 30 jours (CONVERSATION_RETENTION_DAYS). Échanges et avis partent avec (ON DELETE CASCADE).'
+    }
+  }
+
+  client -> deskmind.front.askPage 'pose, relit, supprime'
+  client -> deskmind.front.answerFeedback '👍 ou 👎'
+  kbAdmin -> deskmind.front.flaggedAnswers 'relit et répare'
+  deskmind.front.askPage -> deskmind.backend.askController 'POST /ask { question, conversationId }' {
+    technology 'SSE + JWT'
+  }
+  deskmind.front.askPage -> deskmind.backend.conversationController 'GET et DELETE /conversations'
+  deskmind.front.answerFeedback -> deskmind.backend.conversationController 'PUT et DELETE …/feedback'
+  deskmind.front.flaggedAnswers -> deskmind.backend.feedbackController 'GET /feedback, PUT …/reviewed'
+  deskmind.front.flaggedAnswers -> deskmind.front.searchSandbox 'Tester la recherche (question complète)'
+  deskmind.front.flaggedAnswers -> deskmind.front.chunkExplorer 'ouvre le document cité'
+
+  deskmind.backend.askController -> deskmind.backend.conversationService 'requireOwn, standaloneQuestion, puis record'
+  deskmind.backend.conversationController -> deskmind.backend.conversationService 'list, exchanges, remove, rate'
+  deskmind.backend.conversationService -> deskmind.backend.standaloneWriter 'historique + question de suivi'
+  deskmind.backend.conversationService -> deskmind.backend.conversationRepository 'lit et écrit'
+  deskmind.backend.standaloneWriter -> llm 'complète la question' {
+    technology 'HTTPS'
+  }
+  deskmind.backend.conversationRepository -> deskmind.db 'conversations, échanges, avis' {
+    technology 'SQL'
+  }
+  deskmind.backend.feedbackController -> deskmind.backend.feedbackReviewService 'list, markReviewed'
+  deskmind.backend.feedbackReviewService -> deskmind.backend.feedbackRepository 'tenant du JWT'
+  deskmind.backend.feedbackRepository -> deskmind.db '👎 à traiter' {
+    technology 'SQL'
+  }
+  deskmind.worker.conversationCleanup -> deskmind.db 'DELETE après 30 jours' {
+    technology 'SQL'
+  }
+}
+
+views {
+
+  view conversations {
+    title 'Historique et feedback (5.9)'
+    description 'Deux filtres différents : l’utilisateur voit les SIENNES, l’admin voit les 👎 de son TENANT.'
+    include client, kbAdmin
+    include deskmind.front.askPage, deskmind.front.answerFeedback, deskmind.front.flaggedAnswers
+    include deskmind.backend.askController, deskmind.backend.conversationController, deskmind.backend.conversationService
+    include deskmind.backend.standaloneWriter, deskmind.backend.conversationRepository
+    include deskmind.backend.feedbackController, deskmind.backend.feedbackReviewService, deskmind.backend.feedbackRepository
+    include deskmind.worker.conversationCleanup, deskmind.db, llm
+  }
+
+  dynamic view questionDeSuivi {
+    title '« et en Business ? » : une question de suivi'
+    description 'La recherche, le cache et la réponse travaillent sur la question complète, sans savoir qu’il y a eu une conversation.'
+
+    client -> deskmind.front.askPage 'et en Business ?'
+    deskmind.front.askPage -> deskmind.backend.askController 'POST /ask { question, conversationId }'
+    deskmind.backend.askController -> deskmind.backend.conversationService 'cette conversation est à moi ? sinon 404'
+    deskmind.backend.conversationService -> deskmind.backend.conversationRepository '3 derniers échanges'
+    deskmind.backend.conversationService -> deskmind.backend.standaloneWriter 'historique + et en Business ?'
+    deskmind.backend.standaloneWriter -> llm 'Haiku → Quel est le délai de remboursement en Business ?'
+    deskmind.backend.askController -> deskmind.backend.cachedAskService 'stream(question COMPLÈTE)'
+    deskmind.backend.askController -> deskmind.backend.conversationService 'record : question tapée + question comprise + réponse'
+    deskmind.backend.askController -> deskmind.front.askPage 'done + « Compris comme : … »'
+  }
+
+  dynamic view pouceVersReparation {
+    title 'D’un 👎 à une réponse corrigée'
+    description 'Le LLM n’apprend rien du 👎. C’est un humain qui répare le document.'
+
+    client -> deskmind.front.answerFeedback '👎 « Ce n’est plus vrai »'
+    deskmind.front.answerFeedback -> deskmind.backend.conversationController 'PUT …/feedback { rating: down, reason: outdated }'
+    deskmind.backend.conversationController -> deskmind.backend.conversationService 'rate : commentaire masqué'
+    deskmind.backend.conversationService -> deskmind.backend.conversationRepository 'upsert : un seul avis par réponse'
+    kbAdmin -> deskmind.front.flaggedAnswers 'ouvre « Réponses signalées »'
+    deskmind.front.flaggedAnswers -> deskmind.backend.feedbackController 'GET /feedback'
+    deskmind.front.flaggedAnswers -> deskmind.front.chunkExplorer 'la page des tarifs est ancienne'
+    kbAdmin -> deskmind.backend.docController 'importe la nouvelle version, un 2e admin la publie'
+    deskmind.worker.indexChunks -> deskmind.backend.chunkRepository 'nouveaux chunks → version de la documentation + 1'
+    deskmind.front.flaggedAnswers -> deskmind.backend.feedbackController 'PUT …/reviewed : traité'
+    client -> deskmind.front.askPage 'même question → nouvelle clé de cache → bonne réponse'
+  }
+}

@@ -4,6 +4,7 @@ import OpenAI from "openai";
 import { PgBoss } from "pg-boss";
 import { createPool, databaseUrlFromEnv } from "./db/pool.js";
 import { OpenAiEmbeddingProvider } from "./embeddings/openai-embedding-provider.js";
+import { parseRetentionDays, startConversationCleanup } from "./jobs/conversation-cleanup.js";
 import { startIndexingWorker } from "./jobs/indexing-queue.js";
 import { ChunkContextualizer } from "./knowledge/chunk-contextualizer.js";
 import { DocumentClassifier } from "./knowledge/document-classifier.js";
@@ -12,12 +13,14 @@ import { PersonalDataReviewer } from "./knowledge/personal-data-review.js";
 import { createLlm } from "./llm/create-llm-provider.js";
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
+import { PgConversationRepository } from "./repositories/conversation-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
 import { KnowledgeIngestionService } from "./services/knowledge-ingestion-service.js";
 
 const logger = createLogger(process.env);
 const databaseUrl = databaseUrlFromEnv();
+const retentionDays = parseRetentionDays(process.env.CONVERSATION_RETENTION_DAYS); // 5.9a-2 : en premier, une erreur ici arrête tout
 
 // Deux pools : le nôtre (documents, chunks) et celui de pg-boss (ses tables). Même base, connexions séparées.
 const pool = createPool(databaseUrl);
@@ -45,7 +48,11 @@ const ingestion = new KnowledgeIngestionService(
 const concurrency = Number(process.env.WORKER_CONCURRENCY ?? 4);
 await boss.start();
 await startIndexingWorker(boss, ingestion, logger, { concurrency });
-logger.info({ concurrency }, "worker d'indexation démarré");
+await startConversationCleanup(boss, new PgConversationRepository(pool), logger, {
+  retentionDays,
+  cron: process.env.CONVERSATION_CLEANUP_CRON,
+});
+logger.info({ concurrency, retentionDays }, "worker démarré");
 
 // Arrêt propre (Ctrl+C, ou un déploiement qui remplace le conteneur) :
 // on ne prend plus de nouvelle tâche, on laisse finir celles en cours (30 s max), puis on rend les connexions.
