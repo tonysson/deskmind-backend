@@ -29,8 +29,7 @@ model {
       description 'N’a PAS la vérité, seulement les sources : « chaque phrase de la réponse est-elle soutenue par les 5 chunks ? » (faithfulness). Monitoring, pas de blocage.'
     }
     feedback = component 'Feedback 👍 / 👎' {
-      #aVenir
-      technology 'leçon 5 : historique et feedback'
+      technology 'leçon 5.9 : table exchange_feedback'
       description 'Le signal humain en production : le moins cher, souvent le plus utile'
     }
   }

@@ -1,0 +1,98 @@
+# 5.10c-2 : l'eval gate. Rejoue nos 141 questions sur la VRAIE recherche, et bloque la pull request si la qualité baisse.
+name: Eval gate
+
+on:
+  # Pas de filtre « paths » ici, exprès : si ce contrôle est OBLIGATOIRE et que le workflow ne se lance pas,
+  # GitHub l'attend pour toujours et la pull request reste bloquée. On trie donc dans le job « concerne ».
+  pull_request:
+  workflow_dispatch: # à la main, depuis l'onglet Actions
+
+# Un nouveau push annule la mesure en cours : on ne paie pas pour du code déjà remplacé.
+concurrency:
+  group: eval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # Gratuit, quelques secondes : cette pull request touche-t-elle à la recherche ?
+  concerne:
+    runs-on: ubuntu-latest
+    outputs:
+      recherche: ${{ steps.diff.outputs.recherche }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tout l'historique : il faut pouvoir comparer avec la branche d'arrivée
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }} # vide quand on lance à la main
+        run: |
+          if [ -z "$BASE_SHA" ] || git diff --name-only "$BASE_SHA...HEAD" | grep -qE \
+            '^(src/(prompts|retrieval|knowledge|embeddings|llm|evals|repositories|services)/|data/(kb|eval)/|migrations/|scripts/(eval-|kb-)|package(-lock)?\.json$|\.github/workflows/eval-gate\.yml$)'; then
+            echo "recherche=oui" >> "$GITHUB_OUTPUT"
+          else
+            echo "recherche=non" >> "$GITHUB_OUTPUT"
+          fi
+
+  eval-gate:
+    needs: concerne
+    if: needs.concerne.outputs.recherche == 'oui' # sinon le job est « ignoré », et GitHub le compte comme réussi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Une base neuve à chaque fois : on mesure ce que contient le dépôt, pas ce qui traîne sur une machine.
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: deskmind
+          POSTGRES_PASSWORD: deskmind
+          POSTGRES_DB: deskmind
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U deskmind -d deskmind"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://deskmind:deskmind@localhost:5432/deskmind
+      LLM_PROVIDER: anthropic
+      ANTHROPIC_MODEL: claude-haiku-5-5 # le modèle de production
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:migrate
+
+      # Les clés ne sont données qu'aux étapes qui en ont besoin, pas à « npm ci » (qui exécute du code d'autrui).
+      - name: Indexer la base de connaissances
+        run: npm run kb:import
+        env: &cles
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      - name: Mesurer (questions de référence)
+        run: npm run eval:retrieval -- hybrid-rewrite
+        env: *cles
+      - name: Mesurer (vrais messages de clients)
+        run: npm run eval:retrieval -- hybrid-rewrite --set messy
+        env: *cles
+
+      - name: La barrière
+        # « shell: bash » active pipefail. Sans lui, le code de sortie serait celui de « tee » : toujours 0, donc toujours vert !
+        shell: bash
+        run: npm run --silent eval:gate | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always() # surtout quand c'est rouge : c'est là qu'on veut voir quelles questions sont ratées
+        with:
+          name: eval-results
+          path: eval-results/
+          if-no-files-found: ignore

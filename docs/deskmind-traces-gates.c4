@@ -1,0 +1,82 @@
+// DeskMind : traces et eval gate (leçon 5, étape 5.10). Complète deskmind-evals.c4 et deskmind-conversations.c4.
+// Idées centrales : une trace dit OÙ passe le temps ; une barrière empêche la qualité de baisser sans qu'on le voie.
+
+model {
+
+  jaeger = external 'Jaeger' {
+    technology 'conteneur Docker, http://localhost:16686'
+    description 'Reçoit les traces et les dessine. Remplaçable (Grafana, Langfuse…) : le code ne parle qu’OpenTelemetry.'
+  }
+  githubActions = external 'GitHub Actions' {
+    technology '.github/workflows/eval-gate.yml (5.10c-2)'
+    description 'Base neuve, import de data/kb, deux évals, puis la barrière. Code de sortie 1 → la pull request est bloquée (si le contrôle est obligatoire).'
+  }
+  dev = actor 'Dev de DeskMind' {
+    description 'Change un prompt, la recherche ou un document, et ouvre une pull request.'
+  }
+
+  extend deskmind.backend {
+    requestSpan = component 'request-context (span racine)' {
+      technology 'middlewares/request-context.ts (5.10a)'
+      description 'Ouvre le span de la requête, le ferme à la fin. Porte le même requestId que les logs.'
+    }
+    tracing = component 'tracing' {
+      technology 'observability/tracing.ts, OpenTelemetry (5.10a)'
+      description 'Un span par appel fetch. Éteint sans OTEL_EXPORTER_OTLP_ENDPOINT. Jamais la question ni la réponse.'
+    }
+    tracedLlm = component 'TracedLlmProvider' {
+      technology 'llm/traced-llm.ts, observability/traced.ts (5.10b)'
+      description 'Décorateur : un span au nom de l’opération (kb.rewrite_query, kb.ask…), avec tokens, coût et délai du premier mot.'
+    }
+    evalAdd = component 'eval:add' {
+      technology 'scripts/eval-add.ts, evals/feedback-question.ts (5.10d)'
+      description 'Une question 👎, réécrite par un humain, rejoint les évals. Refuse les données personnelles, les doublons et les documents hors du dépôt.'
+    }
+    evalGate = component 'eval:gate' {
+      technology 'scripts/eval-gate.ts, evals/eval-gate.ts (5.10c)'
+      description 'Compare la note obtenue aux seuils de data/eval/gate.json. Code de sortie 0 ou 1.'
+    }
+  }
+
+  deskmind.backend.requestSpan -> deskmind.backend.askController 'toute la requête se range sous ce span'
+  deskmind.backend.tracedLlm -> llm 'appel chronométré' {
+    technology 'HTTPS'
+  }
+  deskmind.backend.tracing -> jaeger 'envoie les spans' {
+    technology 'OTLP / HTTP 4318'
+  }
+  deskmind.backend.requestSpan -> deskmind.backend.tracing 'span POST /ask'
+  deskmind.backend.tracedLlm -> deskmind.backend.tracing 'spans kb.*'
+  dev -> jaeger 'cherche l’étape lente'
+  dev -> githubActions 'ouvre une pull request'
+  githubActions -> deskmind.backend.evalScript 'mesure : référence + vrais messages'
+  githubActions -> deskmind.backend.evalGate 'bloque ou laisse passer'
+  deskmind.backend.evalGate -> deskmind.backend.evalScript 'lit eval-results/'
+  kbAdmin -> deskmind.backend.evalAdd 'question + bonne réponse + document attendu'
+  deskmind.backend.evalAdd -> goldenQa 'ajoute une ligne à messy_qa.jsonl'
+}
+
+views {
+
+  view tracesEtBarriere {
+    title 'Traces et eval gate (5.10)'
+    description 'Les traces expliquent UNE requête. La barrière surveille la qualité de TOUTES les questions.'
+    include dev, kbAdmin, jaeger, githubActions, llm, goldenQa
+    include deskmind.backend.requestSpan, deskmind.backend.tracing, deskmind.backend.tracedLlm, deskmind.backend.askController
+    include deskmind.backend.evalAdd, deskmind.backend.evalScript, deskmind.backend.evalGate
+  }
+
+  dynamic view erreurVersTest {
+    title 'Une erreur réparée laisse un test derrière elle'
+    description 'Le LLM n’apprend rien du 👎. C’est notre contrôle qui devient plus exigeant.'
+
+    client -> deskmind.front.answerFeedback '👎'
+    kbAdmin -> deskmind.front.flaggedAnswers 'trouve la cause et la bonne page'
+    kbAdmin -> deskmind.backend.evalAdd 'question réécrite + document attendu'
+    deskmind.backend.evalAdd -> goldenQa 'FB-001'
+    dev -> githubActions 'trois mois plus tard : change la taille des chunks'
+    githubActions -> deskmind.backend.evalScript 'rejoue toutes les questions, FB-001 comprise'
+    githubActions -> deskmind.backend.evalGate 'note < seuil → code 1'
+    dev <- githubActions 'pull request bloquée, avant la production'
+  }
+}

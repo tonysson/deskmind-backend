@@ -175,7 +175,7 @@ if (values.compare || mode !== REFERENCE) {
   try {
     const reference = JSON.parse(await readFile(referenceFile, "utf8")) as { rows: Row[] };
     const before = new Map(reference.rows.map((r) => [r.id, r]));
-    const gained = scored.filter((r) => r.recall > (before.get(r.id)?.recall ?? 0));
+       const gained = scored.filter((r) => before.has(r.id) && r.recall > before.get(r.id)!.recall); // une question NOUVELLE n'est pas « gagnée »
     const lost = scored.filter((r) => r.recall < (before.get(r.id)?.recall ?? 0));
     console.log(`\nComparé à ${referenceName} : ${gained.length} question(s) gagnée(s), ${lost.length} perdue(s)`);
     const refScored = reference.rows.filter((r) => r.expected.length > 0);

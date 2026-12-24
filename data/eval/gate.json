@@ -1,0 +1,16 @@
+[
+  {
+    "name": "questions de référence",
+    "file": "retrieval-hybrid-rewrite.json",
+    "minQuestions": 106,
+    "min": { "recall@5": 0.96, "mrr": 0.88 },
+    "maxFallbackRate": 0.1
+  },
+  {
+    "name": "vrais messages de clients",
+    "file": "retrieval-messy-hybrid-rewrite.json",
+    "minQuestions": 31,
+    "min": { "recall@5": 0.91, "mrr": 0.86 },
+    "maxFallbackRate": 0.1
+  }
+]

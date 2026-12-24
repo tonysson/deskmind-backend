@@ -21,10 +21,13 @@ import { postgresRateLimiters, rateLimitConfigFromEnv } from "./middlewares/rate
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
 import { currentContext } from "./observability/request-context.js";
+import { startTracing } from "./observability/tracing.js";
 import { ASK_SYSTEM } from "./prompts/ask.js";
 import { REWRITE_QUERY_SYSTEM } from "./prompts/rewrite-query.js";
 import { PgAnswerCacheRepository } from "./repositories/answer-cache-repository.js";
 import { PgApprovalRequestRepository } from "./repositories/approval-request-repository.js";
+import { PgConversationRepository } from "./repositories/conversation-repository.js";
+import { PgFeedbackRepository } from "./repositories/feedback-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
 import { PgKnowledgeVersionRepository } from "./repositories/knowledge-version-repository.js";
@@ -41,17 +44,16 @@ import { AgentService } from "./services/agent-service.js";
 import { ApprovalService } from "./services/approval-service.js";
 import { AskService } from "./services/ask-service.js";
 import { type CachedAnswer, CachedAskService } from "./services/cached-ask-service.js";
+import { ConversationService } from "./services/conversation-service.js";
+import { FeedbackReviewService } from "./services/feedback-review-service.js";
+import { StandaloneQuestionWriter } from "./services/standalone-question-writer.js";
 import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
-import { ConversationService } from "./services/conversation-service.js";
-import { PgConversationRepository } from "./repositories/conversation-repository.js";
-import { StandaloneQuestionWriter } from "./services/standalone-question-writer.js";
-import { PgFeedbackRepository } from "./repositories/feedback-repository.js";
-import { FeedbackReviewService } from "./services/feedback-review-service.js";
 
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
+const stopTracing = startTracing(process.env); // 5.10a : éteint si OTEL_EXPORTER_OTLP_ENDPOINT est absent
 const { llm, streamer } = createLlm(process.env, new LlmCallLogger(logger));
 
 const tokenVerifier = new JwtTokenVerifier(process.env.JWT_SECRET ?? "");
@@ -59,7 +61,6 @@ const tokenVerifier = new JwtTokenVerifier(process.env.JWT_SECRET ?? "");
 const ticketService = new TicketService(new InMemoryTicketRepository(seedTickets));
 const ticketSummaryService = new TicketSummaryService(ticketService, llm);
 const ticketSummaryStreamService = new TicketSummaryStreamService(ticketService, streamer);
-
 
 // RAG : UN pool PostgreSQL pour toute l'application, la recherche hybride, puis le service de questions.
 // Fail fast : sans DATABASE_URL ou OPENAI_API_KEY, le serveur refuse de démarrer (message clair tout de suite).
@@ -168,7 +169,7 @@ const server = createApp({
   ticketSummaryService,
   ticketSummaryStreamService,
   askService,
-  conversationService: new ConversationService(new PgConversationRepository(pool), logger, new StandaloneQuestionWriter(llm)),
+  conversationService: new ConversationService(new PgConversationRepository(pool), logger, new StandaloneQuestionWriter(llm)), // 5.9a, 5.9b
   feedbackReviewService: new FeedbackReviewService(new PgFeedbackRepository(pool)), // 5.9d-3
   agentService,
   knowledgeSourceService,
@@ -194,6 +195,8 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       void boss
         .stop({ graceful: false }) // l'API ne traite aucune tâche : rien à attendre
         .then(() => pool.end())
+        .then(() => stopTracing()) // 5.10a : envoie les derniers spans
+        .catch((err) => logger.error({ event: "shutdown.error", err }, "arrêt incomplet")) // Jaeger éteint : on s'arrête quand même
         .then(() => process.exit(0));
     });
   });

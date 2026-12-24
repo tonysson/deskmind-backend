@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: deskmind # mot de passe de dev uniquement, jamais en production
       POSTGRES_DB: deskmind
     ports:
-      - "5433:5432" # port de ta machine : port du conteneur (5433 car 5432 est pris par un autre projet)
+      - "5433:5432" # port de ta machine : port du conteneur
     volumes:
       - pgdata:/var/lib/postgresql/data # les données survivent à l'arrêt du conteneur
     healthcheck:
@@ -16,12 +16,23 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
   adminer:
-    image: adminer
+    image: adminer:5 # interface web pour explorer la base : http://localhost:8080
     ports:
       - "8080:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: db # le nom du service ci-dessus
     depends_on:
-      - db
+      db:
+        condition: service_healthy # attend que PostgreSQL soit prêt
+
+  jaeger: # 5.10a : reçoit les traces et les affiche : http://localhost:16686
+    image: cr.jaegertracing.io/jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686" # l'écran
+      - "4318:4318" # l'entrée des traces (OTLP sur HTTP)
+    # Pas de volume : les traces restent en mémoire, et disparaissent avec le conteneur. Suffisant en dev.
 
 volumes:
   pgdata:

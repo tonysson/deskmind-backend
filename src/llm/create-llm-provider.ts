@@ -7,6 +7,7 @@ import { MeteredLlmProvider } from "./metered-llm-provider.js";
 import { MeteredLlmStreamProvider } from "./metered-llm-stream-provider.js";
 import { RetryingLlmProvider } from "./retrying-llm-provider.js";
 import { RetryingLlmStreamProvider } from "./retrying-llm-stream-provider.js";
+import { TracedLlmProvider, TracedLlmStreamProvider } from "./traced-llm.js";
 
 export interface Llm {
   llm: LlmProvider; // appels « question → réponse complète »
@@ -27,9 +28,10 @@ export function createLlm(env: NodeJS.ProcessEnv, recorder: LlmCallRecorder): Ll
     throw new Error(`LLM_PROVIDER inconnu : ${kind}`);
   }
 
+  // 5.10b : Traced est à l'INTÉRIEUR de Retrying. Un appel réessayé 2 fois donne 2 spans : on voit l'échec, puis la reprise.
   return {
-    llm: new RetryingLlmProvider(new MeteredLlmProvider(base, recorder), { maxAttempts: 3, baseDelayMs: 500 }),
+    llm: new RetryingLlmProvider(new MeteredLlmProvider(new TracedLlmProvider(base), recorder), { maxAttempts: 3, baseDelayMs: 500 }),
     // Retry en streaming SEULEMENT avant le 1er morceau : une fois du texte à l'écran, on ne recommence pas en silence.
-    streamer: new RetryingLlmStreamProvider(new MeteredLlmStreamProvider(base, recorder), { maxAttempts: 3, baseDelayMs: 500 }),
+    streamer: new RetryingLlmStreamProvider(new MeteredLlmStreamProvider(new TracedLlmStreamProvider(base), recorder), { maxAttempts: 3, baseDelayMs: 500 }),
   };
 }
