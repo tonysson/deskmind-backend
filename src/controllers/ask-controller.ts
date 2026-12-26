@@ -12,6 +12,8 @@ import type { ConversationService } from "../services/conversation-service.js";
 
 export interface AskControllerDeps {
   askService: Pick<AskService, "stream">; // 5.8b : le vrai service, ou celui qui l'enveloppe avec le cache
+  // 7.3 : la même chose SANS la réécriture, pour une question déjà complétée par le LLM. Absent = askService pour tout.
+  followUpAskService?: Pick<AskService, "stream">;
   conversationService?: ConversationService; // 5.9a : absent (certains tests) = pas d'historique
   logger: Logger;
 }
@@ -50,8 +52,11 @@ export function createAskController(deps: AskControllerDeps) {
           asked = await deps.conversationService.standaloneQuestion(conversationId, question, scope);
         }
         const understoodAs = asked === question ? undefined : asked;
+        // 7.3 : complétée = écrite par le LLM, donc déjà propre : la réécrire ne servirait qu'à attendre 1 s de plus.
+        // Recopiée telle quelle (« merci ! », un nouveau sujet) = les mots du client : chemin habituel.
+        const askService = understoodAs === undefined ? deps.askService : (deps.followUpAskService ?? deps.askService);
 
-        for await (const event of deps.askService.stream(asked, filter, abort.signal)) {
+        for await (const event of askService.stream(asked, filter, abort.signal)) {
           if (event.type !== "done") {
             sendSse(res, event);
           } else {

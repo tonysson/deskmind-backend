@@ -40,6 +40,9 @@ export interface LlmRequest {
   // Sorties structurées : JSON Schema que le TEXTE de la réponse doit respecter. Le fournisseur le garantit
   // (décodage contraint), au lieu de l'espérer d'une consigne « réponds en JSON ».
   outputSchema?: Record<string, unknown>;
+   // 7.4 : cette conversation va s'allonger et être RENVOYÉE au tour suivant : le fournisseur garde ce qu'il a déjà lu.
+  // À ne pas mettre sur un appel unique : écrire dans le cache coûte 1,25 ×, et personne ne le relirait.
+  cacheConversation?: boolean;
 }
 
 export type LlmEffort = "low" | "medium" | "high";

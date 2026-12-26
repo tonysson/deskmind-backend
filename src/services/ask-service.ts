@@ -119,6 +119,7 @@ function askRequest(question: string, chunks: KnowledgeChunk[]): LlmRequest {
     system: ASK_SYSTEM,
     messages: [{ role: "user", content: buildAskMessage(question, chunks) }],
     maxTokens: 1500, // 800 coupait les questions multi_doc avec calcul (QA-093) : mesuré en 2.8c
+    effort: "low"
   };
 }
 

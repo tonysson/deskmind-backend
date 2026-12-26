@@ -34,7 +34,7 @@ export interface AgentRunResult {
   answer: string | null; // null si la boucle n'a pas abouti : on ne montre JAMAIS une réponse coupée
   toolCalls: AgentToolCall[];
   turns: number;
-  usage: { inputTokens: number; outputTokens: number };
+  usage: { inputTokens: number; outputTokens: number }; // 7.4 : inputTokens = TOUT ce qui est envoyé, relu du cache ou non
   outputFlags: OutputFlag[]; // ce que le contrôle de sortie a retiré ou bloqué dans la réponse
 }
 
@@ -100,6 +100,7 @@ export class AgentService {
     const messages: LlmMessage[] = [{ role: "user", content: safeMessage }];
     const toolCalls: AgentToolCall[] = [];
     const usage = { inputTokens: 0, outputTokens: 0 };
+    let cacheReadTokens = 0; // 7.4 : la part de inputTokens relue depuis le cache, pour le log
     let turns = 0;
 
     const finish = (stopReason: AgentStopReason, rawAnswer: string | null): AgentEvent => {
@@ -111,7 +112,7 @@ export class AgentService {
       this.options.logger.info(
         {
           event: "agent.run", tenantId: ctx.tenantId, ticketId: ctx.ticketId, stopReason, turns,
-          toolCalls: toolCalls.length, outputFlags, redactions, clipped, ...usage,
+          toolCalls: toolCalls.length, outputFlags, redactions, clipped, ...usage, cacheReadTokens,
         },
         "Agent terminé",
       );
@@ -137,12 +138,17 @@ export class AgentService {
           messages,
           tools: this.tools.definitions(),
           maxTokens: this.limits.maxTokensPerTurn,
+          cacheConversation: true, // 7.4 : chaque tour renvoie tous les précédents
           ...(this.options.effort ? { effort: this.options.effort } : {}),
         },
         turns,
         signal,
       );
-      usage.inputTokens += response.usage.inputTokens;
+      // 7.4 : avec le cache, l'API répartit l'entrée dans TROIS compteurs. Notre budget veut le total :
+      // sans cette somme, la limite de 40 000 tokens ne verrait presque plus rien et ne s'arrêterait plus à temps.
+      const read = response.usage.cacheReadTokens ?? 0;
+      usage.inputTokens += response.usage.inputTokens + (response.usage.cacheWriteTokens ?? 0) + read;
+      cacheReadTokens += read;
       usage.outputTokens += response.usage.outputTokens;
       messages.push({ role: "assistant", content: response.content }); // réflexion comprise, telle quelle
 

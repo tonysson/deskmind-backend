@@ -46,7 +46,8 @@
     "eval:add": "tsx scripts/eval-add.ts",
     "mcp:inspect": "npx -y @modelcontextprotocol/inspector node --env-file=.env --import tsx src/mcp-stdio.ts",
     "workflow:try": "tsx --env-file-if-exists=.env scripts/workflow-try.ts",
-    "triage:try": "tsx --env-file-if-exists=.env scripts/triage-try.ts"
+    "triage:try": "tsx --env-file-if-exists=.env scripts/triage-try.ts",
+    "perf:ask": "tsx --env-file-if-exists=.env scripts/perf-ask.ts"
   },
   "keywords": [],
   "author": "",

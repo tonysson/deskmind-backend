@@ -1,0 +1,45 @@
+// DeskMind : architecture CIBLE pour 10 millions de documents (leçon 6, étape 6.3). Rien n'est codé : c'est un dossier.
+// Idée centrale : on filtre par client AVANT de chercher. Petit client : recherche exacte. Gros client : sa partition et son index.
+ 
+model {
+  extend deskmind {
+    importFeeder = container 'Import par tranches' {
+      #aVenir
+      description 'Met 10 000 documents à la fois en file. Budget maximum par import.'
+    }
+    fairQueue = database 'File pg-boss, limite par client' {
+      #aVenir
+      description 'group = client, groupConcurrency : un gros import ne bloque pas les autres.'
+    }
+    sharedPartition = database 'Partition commune' {
+      #aVenir
+      description 'Petits et moyens clients. Recherche exacte sur les chunks du client, pas d’index HNSW.'
+    }
+    bigPartition = database 'Partition du gros client' {
+      #aVenir
+      description 'Son propre index HNSW, vecteurs en demi-précision (halfvec), créé à la fin de l’import.'
+    }
+  }
+ 
+  deskmind.importFeeder -> deskmind.fairQueue 'une tranche à la fois'
+  deskmind.worker -> deskmind.fairQueue 'prend une tâche, N au plus par client'
+  deskmind.worker -> deskmind.sharedPartition 'chunks des petits clients'
+  deskmind.worker -> deskmind.bigPartition 'chunks du gros client'
+  deskmind.backend.chunkRepository -> deskmind.sharedPartition 'tenant_id = petit client : exact'
+  deskmind.backend.chunkRepository -> deskmind.bigPartition 'tenant_id = gros client : HNSW'
+}
+ 
+views {
+  view grandeEchelle {
+    title 'Cible : 10 millions de documents (6.3)'
+    description 'En pointillés : ce qui n’existe pas encore.'
+    include client, deskmind.backend.askController, deskmind.backend.askService
+    include deskmind.backend.retriever, deskmind.backend.chunkRepository
+    include deskmind.importFeeder, deskmind.fairQueue, deskmind.worker, openaiEmbeddings
+    include deskmind.sharedPartition, deskmind.bigPartition
+    style element.tag = #aVenir {
+      border dashed
+    }
+  }
+}
+ 

@@ -29,6 +29,9 @@ export class MeteredLlmStreamProvider implements LlmStreamProvider {
             latencyMs: Math.round(performance.now() - started),
             inputTokens: response.usage.inputTokens,
             outputTokens: response.usage.outputTokens,
+              // 7.4 : comme dans MeteredLlmProvider (5.7d). Sans ces deux champs, le log ne dirait pas si le cache sert.
+            ...(response.usage.cacheWriteTokens ? { cacheWriteTokens: response.usage.cacheWriteTokens } : {}),
+            ...(response.usage.cacheReadTokens ? { cacheReadTokens: response.usage.cacheReadTokens } : {}),
             costUsd: estimateCostUsd(response.model, response.usage),
             stopReason: response.stopReason,
           });

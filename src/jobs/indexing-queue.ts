@@ -1,5 +1,6 @@
 import type { JobWithMetadata, PgBoss } from "pg-boss";
 import type { Logger } from "../observability/logger.js";
+import { runWithContext } from "../observability/request-context.js";
 import type { KnowledgeIngestionService } from "../services/knowledge-ingestion-service.js";
 
 // 5.1c : la file « indexe le document X ». Un SEUL fichier connaît son nom et ses réglages :
@@ -43,6 +44,7 @@ export class PgBossIndexingQueue implements IndexingQueue {
 
 // Ce que pg-boss nous donne d'une tâche : son contenu, et à quelle tentative on en est.
 export interface IndexJobAttempt {
+  id: string; // 7.5c : l'id de la tâche, qui sert de requestId dans les logs
   data: IndexDocumentJob;
   retryCount: number; // 0 à la 1re tentative
   retryLimit: number;
@@ -52,7 +54,9 @@ export interface IndexJobAttempt {
 // Lancer une erreur = « réessaie plus tard » ; se terminer = « c'est fini » (réussi OU rejeté définitivement).
 export async function runIndexJob(job: IndexJobAttempt, ingestion: KnowledgeIngestionService): Promise<void> {
   const isLastAttempt = job.retryCount >= job.retryLimit;
-  await ingestion.indexDocument(job.data.documentId, { isLastAttempt });
+  // 7.5c : ici, pas de requête HTTP, donc pas de middleware pour ouvrir le contexte. La tâche ouvre le sien.
+  // Un contexte PAR tâche : 4 documents de 4 clients s'indexent en même temps sans mélanger leurs dépenses.
+  await runWithContext({ requestId: job.id }, () => ingestion.indexDocument(job.data.documentId, { isLastAttempt }));
 }
 
 // Le CONSOMMATEUR : branche runIndexJob sur la file. Appelé seulement par src/worker.ts.

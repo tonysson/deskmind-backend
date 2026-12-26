@@ -130,6 +130,8 @@ export class AnthropicLlmProvider implements LlmProvider, LlmStreamProvider {
       messages: request.messages.map(toApiMessage),
       ...(request.tools?.length ? { tools: request.tools.map(toApiTool) } : {}),
       ...outputConfig(request),
+            // 7.4 : le marque-page AUTOMATIQUE. L'API le pose sur le dernier bloc, donc il avance à chaque tour.
+      ...(request.cacheConversation ? { cache_control: { type: "ephemeral" as const } } : {}),
     };
   }
 

@@ -13,6 +13,8 @@ import { PersonalDataReviewer } from "./knowledge/personal-data-review.js";
 import { createLlm } from "./llm/create-llm-provider.js";
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
+import { TenantCostTracker } from "./observability/tenant-cost-tracker.js";
+import { PgAiCostRepository } from "./repositories/ai-cost-repository.js";
 import { PgConversationRepository } from "./repositories/conversation-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
@@ -30,7 +32,15 @@ boss.on("error", (err) => logger.error({ event: "pgboss.error", err }, "erreur p
 // 5.5c : le garde-fou d'import a besoin du LLM (classification 5.5b). Même assemblage que l'API :
 // réessais + compteur de coût, et chaque appel journalisé (operation "kb.classify_document").
 // Avec LLM_PROVIDER=fake, le faux LLM ne sait pas classer : les imports web finissent en « Échec » (jamais indexés).
-const { llm } = createLlm(process.env, new LlmCallLogger(logger));
+// 7.5c : comme dans server.ts, chaque appel va dans les logs ET sur le compte du client.
+const llmCallLogger = new LlmCallLogger(logger);
+const tenantCosts = new TenantCostTracker(new PgAiCostRepository(pool), logger);
+const { llm } = createLlm(process.env, {
+  record: (entry) => {
+    llmCallLogger.record(entry);
+    if (entry.ok) tenantCosts.track("llm", entry.costUsd);
+  },
+});
 // 5.5d : + la lecture complète en mode signalement (même LLM).
 const guard = new ImportGuard(new DocumentClassifier(llm), new PersonalDataReviewer(llm));
 

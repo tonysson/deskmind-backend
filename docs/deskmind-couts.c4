@@ -1,0 +1,73 @@
+// DeskMind : le coût et le budget mensuel de chaque client (leçon 7, étape 7.5). Complète deskmind-securite.c4 et deskmind-ingestion.c4.
+// Idée centrale : on enregistre chaque dépense APRÈS l'appel, on vérifie le budget AVANT la demande suivante.
+ 
+model {
+  extend deskmind.backend {
+    aiBudgetMiddleware = component 'withBudget' {
+      technology 'middlewares/ai-budget.ts (7.5b)'
+      description 'Enveloppe la limite de débit : toutes les routes payantes sont protégées sans en modifier une seule. Plafond atteint → 402.'
+    }
+    aiBudgetService = component 'AiBudgetService' {
+      technology 'services/ai-budget-service.ts (7.5b)'
+      description 'La règle : budget atteint → une alerte, on continue ; 3 × le budget → on arrête. Base en panne → la demande passe.'
+    }
+    aiBudgetRepository = component 'PgAiBudgetRepository' {
+      technology 'repositories/ai-budget-repository.ts (7.5b)'
+      description 'Dépensé et autorisé du mois. Réserve une alerte : une seule par client, par mois et par niveau.'
+    }
+    tenantCostTracker = component 'TenantCostTracker' {
+      technology 'observability/tenant-cost-tracker.ts (7.5a)'
+      description 'Range chaque dépense sur le client du contexte. N’attend pas la base. Prix inconnu → signalé. Utilisé par l’API et par le worker.'
+    }
+    aiCostRepository = component 'PgAiCostRepository' {
+      technology 'repositories/ai-cost-repository.ts (7.5a)'
+      description 'Une ligne par client, jour et service. Additionne en une seule requête : aucune dépense perdue.'
+    }
+  }
+ 
+  deskmind.backend.rateLimit -> deskmind.backend.aiBudgetMiddleware 'débit accepté'
+  deskmind.backend.aiBudgetMiddleware -> deskmind.backend.aiBudgetService 'allows(client du JWT)'
+  deskmind.backend.aiBudgetService -> deskmind.backend.aiBudgetRepository 'dépensé ? autorisé ?'
+  deskmind.backend.aiBudgetMiddleware -> deskmind.backend.askController 'sous le plafond'
+  deskmind.backend.aiBudgetMiddleware -> deskmind.backend.agentController 'sous le plafond'
+  deskmind.backend.llmComplete -> deskmind.backend.tenantCostTracker 'coût de chaque appel'
+  deskmind.backend.llmProvider -> deskmind.backend.tenantCostTracker 'coût de chaque appel'
+  deskmind.backend.rerankingRetriever -> deskmind.backend.tenantCostTracker 'coût de chaque recherche Cohere'
+  deskmind.worker.jobRunner -> deskmind.backend.tenantCostTracker 'coût de l’import (7.5c)'
+  deskmind.backend.tenantCostTracker -> deskmind.backend.aiCostRepository 'add(client, service, coût)'
+  deskmind.backend.aiCostRepository -> deskmind.db 'ai_costs' {
+    technology 'SQL'
+  }
+  deskmind.backend.aiBudgetRepository -> deskmind.db 'ai_costs, ai_budgets, ai_budget_alerts' {
+    technology 'SQL'
+  }
+}
+ 
+views {
+  view couts {
+    title 'Qui dépense, et combien ? (7.5)'
+    description 'À gauche, le contrôle avant la demande. À droite, l’enregistrement après chaque appel.'
+    include deskmind.front, deskmind.backend.rateLimit, deskmind.backend.aiBudgetMiddleware
+    include deskmind.backend.aiBudgetService, deskmind.backend.aiBudgetRepository
+    include deskmind.backend.askController, deskmind.backend.agentController
+    include deskmind.backend.llmComplete, deskmind.backend.llmProvider, deskmind.backend.rerankingRetriever
+    include deskmind.backend.tenantCostTracker, deskmind.backend.aiCostRepository
+    include deskmind.worker.jobRunner, deskmind.db
+  }
+ 
+  dynamic view budgetDepasse {
+    title 'Du budget au plafond (budget de 50 $)'
+    description 'Le budget prévient, le plafond arrête.'
+ 
+    deskmind.backend.rateLimit -> deskmind.backend.aiBudgetMiddleware '1re demande, débit accepté'
+    deskmind.backend.aiBudgetMiddleware -> deskmind.backend.aiBudgetService 'allows(factura)'
+    deskmind.backend.aiBudgetService -> deskmind.backend.aiBudgetRepository 'dépensé 50 $ sur 50 $ → une alerte, on continue'
+    deskmind.backend.aiBudgetMiddleware -> deskmind.backend.askController 'la réponse est donnée'
+    deskmind.backend.llmProvider -> deskmind.backend.tenantCostTracker 'coût de la réponse'
+    deskmind.backend.tenantCostTracker -> deskmind.backend.aiCostRepository 'compte de factura + 0,0002 $'
+    deskmind.backend.rateLimit -> deskmind.backend.aiBudgetMiddleware 'plus tard, 150 $ dépensés'
+    deskmind.backend.aiBudgetMiddleware -> deskmind.backend.aiBudgetService 'allows(factura) → non'
+    deskmind.backend.aiBudgetMiddleware -> deskmind.front '402 : plafond atteint, aucun appel à l’IA'
+  }
+}
+ 

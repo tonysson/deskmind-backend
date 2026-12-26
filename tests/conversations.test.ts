@@ -69,13 +69,16 @@ function setup(rewrites: string[] = []) {
   const llm = new FakeLlmProvider([answer, answer, answer]);
   const rewriteLlm = new FakeLlmProvider(rewrites);
   const conversations = new MemoryConversations();
+  const usual = new StubRetriever([plans]); // 7.3 : le chemin habituel (avec réécriture)…
+  const followUp = new StubRetriever([plans]); // … et celui des questions complétées (sans)
   const ticketService = new TicketService(new InMemoryTicketRepository());
   const app = createApp({
     approvalService: unusedApprovalService(),
     ticketService,
     ticketSummaryService: new TicketSummaryService(ticketService, llm),
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, llm),
-    askService: new AskService(new StubRetriever([plans]), llm, llm),
+    askService: new AskService(usual, llm, llm),
+    followUpAskService: new AskService(followUp, llm, llm),
     conversationService: new ConversationService(conversations, logger, new StandaloneQuestionWriter(rewriteLlm)),
     agentService: unusedAgentService(),
     tokenVerifier: new JwtTokenVerifier(SECRET),
@@ -101,7 +104,7 @@ function setup(rewrites: string[] = []) {
     const req = body ? request(app).put(path).send(body) : request(app).delete(path); // null = retirer son avis
     return (await req.set({ Authorization: `Bearer ${token}` })).status;
   };
-  return { ask, get, remove, rate, conversations, llm, rewriteLlm };
+  return { ask, get, remove, rate, conversations, llm, rewriteLlm, usual, followUp };
 }
 
 describe("historique de /ask (5.9a)", () => {
@@ -181,6 +184,20 @@ describe("questions de suivi (5.9b)", () => {
     const { done } = await ask({ question: "merci !", conversationId });
     expect(llm.calls.at(-1)?.messages[0]?.content).toContain("<question>merci !</question>");
     expect(done).not.toHaveProperty("understoodAs");
+  });
+
+  it("7.3 : complétée → le chemin sans réécriture ; recopiée telle quelle → le chemin habituel", async () => {
+    const { ask, usual, followUp } = setup([
+      JSON.stringify({ needsContext: true, language: "français", question: FULL }),
+      JSON.stringify({ needsContext: false, language: "français", question: first.question }),
+    ]);
+    const { conversationId } = (await ask(first)).done;
+    expect([usual.filters.length, followUp.filters.length]).toEqual([1, 0]);
+    await ask({ question: "et en business ?", conversationId });
+    expect([usual.filters.length, followUp.filters.length]).toEqual([1, 1]);
+    expect(followUp.filters[0]).toEqual(usual.filters[0]); // les mêmes droits sur les deux chemins
+    await ask({ question: "merci !", conversationId });
+    expect([usual.filters.length, followUp.filters.length]).toEqual([2, 1]);
   });
 
   it("réécriture hors format → la question brute, et une réponse quand même", async () => {

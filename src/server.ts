@@ -22,7 +22,10 @@ import { postgresRateLimiters, rateLimitConfigFromEnv } from "./middlewares/rate
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
 import { currentContext } from "./observability/request-context.js";
+import { RERANK_USD_PER_UNIT, TenantCostTracker } from "./observability/tenant-cost-tracker.js";
 import { startTracing } from "./observability/tracing.js";
+import { PgAiBudgetRepository } from "./repositories/ai-budget-repository.js";
+import { PgAiCostRepository } from "./repositories/ai-cost-repository.js";
 import { ASK_SYSTEM } from "./prompts/ask.js";
 import { REWRITE_QUERY_SYSTEM } from "./prompts/rewrite-query.js";
 import { PgAnswerCacheRepository } from "./repositories/answer-cache-repository.js";
@@ -39,9 +42,11 @@ import { InMemoryTicketRepository } from "./repositories/ticket-repository.js";
 import { HybridRetriever } from "./retrieval/hybrid-retriever.js";
 import { CohereReranker } from "./retrieval/cohere-reranker.js";
 import { QueryRewriter } from "./retrieval/query-rewriter.js";
-import { RerankingRetriever } from "./retrieval/reranking-retriever.js";
+import { type RerankInfo, RerankingRetriever } from "./retrieval/reranking-retriever.js";
+import type { Retriever } from "./retrieval/retriever.js";
 import { RewritingRetriever } from "./retrieval/rewriting-retriever.js";
 import { AgentService } from "./services/agent-service.js";
+import { AiBudgetService } from "./services/ai-budget-service.js";
 import { ApprovalService } from "./services/approval-service.js";
 import { AskService } from "./services/ask-service.js";
 import { type CachedAnswer, CachedAskService } from "./services/cached-ask-service.js";
@@ -58,7 +63,17 @@ import { TicketTriager } from "./services/ticket-triager.js";
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
 const stopTracing = startTracing(process.env); // 5.10a : éteint si OTEL_EXPORTER_OTLP_ENDPOINT est absent
-const { llm, streamer } = createLlm(process.env, new LlmCallLogger(logger));
+// Fail fast : sans DATABASE_URL, le serveur refuse de démarrer (message clair tout de suite).
+const pool = createPool(databaseUrlFromEnv()); // UN pool PostgreSQL pour toute l'application
+// 7.5a : chaque appel LLM va à DEUX endroits : la ligne llm.call dans les logs, et le compte du client en base.
+const llmCallLogger = new LlmCallLogger(logger);
+const tenantCosts = new TenantCostTracker(new PgAiCostRepository(pool), logger);
+const { llm, streamer } = createLlm(process.env, {
+  record: (entry) => {
+    llmCallLogger.record(entry);
+    if (entry.ok) tenantCosts.track("llm", entry.costUsd);
+  },
+});
 
 const tokenVerifier = new JwtTokenVerifier(process.env.JWT_SECRET ?? "");
 
@@ -66,9 +81,7 @@ const ticketService = new TicketService(new InMemoryTicketRepository(seedTickets
 const ticketSummaryService = new TicketSummaryService(ticketService, llm);
 const ticketSummaryStreamService = new TicketSummaryStreamService(ticketService, streamer);
 
-// RAG : UN pool PostgreSQL pour toute l'application, la recherche hybride, puis le service de questions.
-// Fail fast : sans DATABASE_URL ou OPENAI_API_KEY, le serveur refuse de démarrer (message clair tout de suite).
-const pool = createPool(databaseUrlFromEnv());
+// RAG : la recherche hybride, puis le service de questions. Fail fast aussi sans OPENAI_API_KEY.
 const chunks = new PgKnowledgeChunkRepository(pool); // UN repository : la recherche ET l'extrait des sources (4.4b)
 const embeddings = new OpenAiEmbeddingProvider(new OpenAI()); // 5.4c-1 : partagé par /ask et le bac à sable
 const retriever = new HybridRetriever(chunks, embeddings);
@@ -97,37 +110,45 @@ if (!process.env.COHERE_API_KEY) throw new Error("COHERE_API_KEY manquante : ajo
 const reranker = new CohereReranker(new CohereClientV2({ token: process.env.COHERE_API_KEY }), {
   model: process.env.COHERE_RERANK_MODEL,
 });
-const askRetriever = new RerankingRetriever(rewritingRetriever, reranker, {
-  // Pas d'appel LLM ici : ce log est la SEULE trace du reranking (durée, unités, et la cause d'un repli).
-  onRerank: (info) => {
-    if (info.fallback) markDegraded(); // 5.8b
-    const line = { event: "kb.rerank", ...currentContext(), ...info };
-    if (info.fallback) logger.warn(line, "reranking en échec : ordre de la recherche gardé");
-    else logger.info(line, "chunks reclassés");
-  },
-});
+// Pas d'appel LLM ici : ce log est la SEULE trace du reranking (durée, unités, et la cause d'un repli).
+const onRerank = (info: RerankInfo) => {
+  if (info.fallback) markDegraded(); // 5.8b
+  else tenantCosts.track("rerank", (info.searchUnits ?? 1) * RERANK_USD_PER_UNIT); // 7.5a : le plus gros coût d'une question
+  const line = { event: "kb.rerank", ...currentContext(), ...info };
+  if (info.fallback) logger.warn(line, "reranking en échec : ordre de la recherche gardé");
+  else logger.info(line, "chunks reclassés");
+};
+const askRetriever = new RerankingRetriever(rewritingRetriever, reranker, { onRerank });
+// 7.3 : pour une question de suivi déjà complétée, le même chemin SANS la réécriture (mode hybrid-rerank).
+// Éval 5.7b, questions propres : Recall@5 identique (1,000), MRR 0,972 contre 0,975. Et environ 0,9 s de moins.
+const followUpRetriever = new RerankingRetriever(retriever, reranker, { onRerank });
 const knowledgeSourceService = new KnowledgeSourceService(chunks);
 // 5.8b : le cache des réponses ENVELOPPE le service. ASK_CACHE_TTL_HOURS=0 le coupe (pour mesurer sans lui, par exemple).
 const cacheTtlHours = Number(process.env.ASK_CACHE_TTL_HOURS ?? 24);
 if (!(cacheTtlHours >= 0)) throw new Error("ASK_CACHE_TTL_HOURS doit être un nombre positif, ou 0 pour couper le cache");
-const uncachedAskService = new AskService(askRetriever, llm, streamer);
-const askService =
-  cacheTtlHours === 0
-    ? uncachedAskService
-    : new CachedAskService(uncachedAskService, new PgAnswerCacheRepository<CachedAnswer>(pool), new PgKnowledgeVersionRepository(pool), {
+// 7.3 : une fonction, car il y a maintenant DEUX services. Le mode de recherche est dans la clé : leurs réponses ne se mélangent pas.
+const createAskService = (searchWith: Retriever) => {
+  const uncached = new AskService(searchWith, llm, streamer);
+  return cacheTtlHours === 0
+    ? uncached
+    : new CachedAskService(uncached, new PgAnswerCacheRepository<CachedAnswer>(pool), new PgKnowledgeVersionRepository(pool), {
         // Tout ce qui fabrique la réponse. Le TEXTE des prompts est dedans : en modifier un change la clé, sans rien à penser.
-        // Le reste (découpage des messages, nombre de chunks) n'y est pas : augmente « v1 » si tu y touches.
+        // Le reste (découpage des messages, nombre de chunks) n'y est pas : augmente « v2 » si tu y touches.
         pipeline: JSON.stringify([
-          "v1", llm.name, process.env.ANTHROPIC_MODEL ?? "défaut", askRetriever.mode, reranker.model, ASK_SYSTEM, REWRITE_QUERY_SYSTEM,
+          "v2", llm.name, process.env.ANTHROPIC_MODEL ?? "défaut", searchWith.mode, reranker.model, ASK_SYSTEM, REWRITE_QUERY_SYSTEM,
         ]),
         ttlSeconds: cacheTtlHours * 3600,
         isDegraded: () => currentContext()?.degraded === true,
         logger,
       });
+};
+const askService = createAskService(askRetriever);
+const followUpAskService = createAskService(followUpRetriever);
 const searchSandboxService = new SearchSandboxService(chunks, embeddings); // 5.4c-1 : mêmes chunks, même modèle que /ask
 
 // 5.1d-2 : l'import de documents. L'API est un PRODUCTEUR : elle dépose les tâches, le worker (autre processus) les traite.
-const boss = new PgBoss({ connectionString: databaseUrlFromEnv(), max: 2 });
+// schedule: false : seul le worker déclenche les tâches planifiées. Sinon, worker éteint, l'API les empilerait dans la file.
+const boss = new PgBoss({ connectionString: databaseUrlFromEnv(), max: 2, schedule: false });
 boss.on("error", (err) => logger.error({ event: "pgboss.error", err }, "erreur pg-boss"));
 await boss.start();
 const knowledgeDocumentService = new KnowledgeDocumentService(
@@ -196,6 +217,7 @@ const server = createApp({
   ticketSummaryService,
   ticketSummaryStreamService,
   askService,
+  followUpAskService, // 7.3
   conversationService: new ConversationService(new PgConversationRepository(pool), logger, new StandaloneQuestionWriter(llm)), // 5.9a, 5.9b
   feedbackReviewService: new FeedbackReviewService(new PgFeedbackRepository(pool)), // 5.9d-3
   agentService: routedAgentService, // 6.2c
@@ -208,6 +230,7 @@ const server = createApp({
   corsOrigins,
   // Les compteurs dans PostgreSQL : la limite tient même avec plusieurs serveurs (3.7e-2).
   rateLimiters: postgresRateLimiters(pool, rateLimitConfigFromEnv(process.env)),
+  aiBudgetService: new AiBudgetService(new PgAiBudgetRepository(pool), logger), // 7.5b
 }).listen(
   port,
   () => {

@@ -9,7 +9,6 @@ import { AnswerJudge, type Verdict } from "../src/evals/answer-judge.js";
 import { checkCitations, expectedBehavior, type ExpectedBehavior } from "../src/evals/answer-metrics.js";
 import { audiencesFor, loadGoldenQuestions, type GoldenQuestion } from "../src/evals/golden-qa.js";
 import { mean } from "../src/evals/retrieval-metrics.js";
-import { loadKnowledgeBase } from "../src/knowledge/load-knowledge-base.js";
 import { createLlm } from "../src/llm/create-llm-provider.js";
 import { LlmUsageLog } from "../src/llm/llm-usage-log.js";
 import { PgKnowledgeChunkRepository } from "../src/repositories/knowledge-chunk-repository.js";
@@ -20,7 +19,7 @@ const limit = Number(process.argv[2] ?? Infinity);
 const CONCURRENCY = 4; // 4 questions à la fois : 4 fois plus rapide, sans déclencher les limites de débit (429)
 
 const questions = (await loadGoldenQuestions("data/eval/golden_qa.jsonl")).slice(0, limit);
-const indexedDocIds = new Set((await loadKnowledgeBase("data/kb")).map((d) => d.id));
+const indexedDocIds = new Set(questions.flatMap((q) => q.expected_sources));
 
 // Deux compteurs séparés : ce que coûte le RAG, et ce que coûte l'évaluation (le juge).
 const ragUsage = new LlmUsageLog();

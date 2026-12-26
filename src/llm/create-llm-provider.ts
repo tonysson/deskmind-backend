@@ -5,6 +5,7 @@ import type { LlmProvider, LlmStreamProvider } from "./llm-provider.js";
 import type { LlmCallRecorder } from "./llm-usage-log.js";
 import { MeteredLlmProvider } from "./metered-llm-provider.js";
 import { MeteredLlmStreamProvider } from "./metered-llm-stream-provider.js";
+import { estimateCostUsd } from "./pricing.js";
 import { RetryingLlmProvider } from "./retrying-llm-provider.js";
 import { RetryingLlmStreamProvider } from "./retrying-llm-stream-provider.js";
 import { TracedLlmProvider, TracedLlmStreamProvider } from "./traced-llm.js";
@@ -21,7 +22,12 @@ export function createLlm(env: NodeJS.ProcessEnv, recorder: LlmCallRecorder): Ll
   let base: LlmProvider & LlmStreamProvider;
   if (kind === "anthropic") {
     const client = new Anthropic({ maxRetries: 0, timeout: Number(env.LLM_TIMEOUT_MS ?? 30_000) });
-    base = new AnthropicLlmProvider(client, env.ANTHROPIC_MODEL ?? "claude-opus-5-5");
+    const model = env.ANTHROPIC_MODEL ?? "claude-opus-5-5";
+    // 7.5b : fail fast. Sans prix, chaque appel serait compté 0 $, et le budget des clients ne serait jamais atteint.
+    if (estimateCostUsd(model, { inputTokens: 1, outputTokens: 1 }) === undefined) {
+      throw new Error(`Aucun prix pour le modèle « ${model} » : ajoute-le dans src/llm/pricing.ts`);
+    }
+    base = new AnthropicLlmProvider(client, model);
   } else if (kind === "fake") {
     base = new FakeLlmProvider([], { delayMs: 80 });
   } else {

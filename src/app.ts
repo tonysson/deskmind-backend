@@ -13,6 +13,7 @@ import { createSearchSandboxController } from "./controllers/search-sandbox-cont
 import { createMcpController } from "./controllers/mcp-controller.js";
 import { createMeController } from "./controllers/me-controller.js";
 import { createTicketController } from "./controllers/ticket-controller.js";
+import { withBudget } from "./middlewares/ai-budget.js";
 import { authenticate } from "./middlewares/authenticate.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { costLimit, memoryRateLimiters, type RateLimiters } from "./middlewares/rate-limit.js";
@@ -29,6 +30,7 @@ import { mcpRoutes } from "./routes/mcp-routes.js";
 import { meRoutes } from "./routes/me-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { AgentService } from "./services/agent-service.js";
+import type { AiBudgetService } from "./services/ai-budget-service.js";
 import type { ApprovalService } from "./services/approval-service.js";
 import type { AskService } from "./services/ask-service.js";
 import type { ConversationService } from "./services/conversation-service.js";
@@ -45,6 +47,7 @@ export interface AppDeps {
   ticketSummaryService: TicketSummaryService;
   ticketSummaryStreamService: TicketSummaryStreamService;
   askService: Pick<AskService, "stream">; // 5.8b : le vrai service, ou celui qui l'enveloppe avec le cache
+  followUpAskService?: Pick<AskService, "stream">; // 7.3 : pour une question complétée, donc déjà propre (sans réécriture)
   conversationService?: ConversationService; // 5.9a : l'historique de /ask
   feedbackReviewService?: FeedbackReviewService; // 5.9d-3 : relire les 👎 (admin)
   agentService: Pick<AgentService, "stream">; // 6.2c : l'agent, ou l'aiguillage qui l'enveloppe
@@ -54,6 +57,7 @@ export interface AppDeps {
   corsOrigins?: string[]; // les fronts autorisés à appeler l'API depuis un navigateur
   // Absent = des compteurs en mémoire (tests, dev) : la limite existe TOUJOURS, c'est le défaut sûr.
   rateLimiters?: RateLimiters;
+  aiBudgetService?: Pick<AiBudgetService, "allows">; // 7.5b : le budget mensuel de chaque client. Absent = pas de budget (tests)
   // 4.4b : l'extrait d'une source citée. Optionnel : absent, la route n'existe pas (les tests des autres routes n'en ont pas besoin).
   knowledgeSourceService?: KnowledgeSourceService;
   // 5.1d-2 : l'import de documents par les admins. Optionnel, pour la même raison.
@@ -77,7 +81,8 @@ export function createApp(deps: AppDeps) {
   app.use(express.json({ limit: "32kb" }));
 
   // Le coût de chaque route en points (≈ appels LLM). L'agent peut faire jusqu'à 6 tours : il coûte plus.
-  const limit = costLimit(deps.rateLimiters ?? memoryRateLimiters(), deps.logger);
+  const rateLimit = costLimit(deps.rateLimiters ?? memoryRateLimiters(), deps.logger);
+  const limit = deps.aiBudgetService ? withBudget(rateLimit, deps.aiBudgetService) : rateLimit; // 7.5b
 
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });

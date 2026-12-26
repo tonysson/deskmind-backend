@@ -9,6 +9,7 @@ import type { DocumentGuard } from "../knowledge/import-guard.js";
 import { parseDocumentMetadata, parseKnowledgeDocument, toKnowledgeDocument } from "../knowledge/parse-document.js";
 import { LlmError } from "../llm/llm-error.js";
 import type { Logger } from "../observability/logger.js";
+import { currentContext } from "../observability/request-context.js";
 import type { KnowledgeChunkRepository } from "../repositories/knowledge-chunk-repository.js";
 import type {
   DocumentRejection,
@@ -60,7 +61,11 @@ export class KnowledgeIngestionService {
   async indexDocument(documentId: string, { isLastAttempt = true }: IndexDocumentOptions = {}): Promise<IndexDocumentOutcome> {
     const record = await this.documents.findById(documentId);
     if (!record) return { status: "skipped", reason: "missing" }; // supprimé entre-temps : rien à faire
-
+    
+    // 7.5c : le client, lu sur le document. Même geste que authenticate, qui le lit sur le jeton.
+    // Tous les appels au LLM qui suivent (classification, relecture, contextes) iront sur son compte.
+    const context = currentContext();
+    if (context) context.tenantId = record.tenantId;
     // On travaille sur UNE version précise du fichier (son empreinte). Si la ligne ne la contient plus, on s'arrête.
     if (!(await this.documents.markProcessing(record.id, record.contentHash))) {
       return { status: "skipped", reason: "superseded" };
