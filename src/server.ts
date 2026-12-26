@@ -46,11 +46,14 @@ import { ApprovalService } from "./services/approval-service.js";
 import { AskService } from "./services/ask-service.js";
 import { type CachedAnswer, CachedAskService } from "./services/cached-ask-service.js";
 import { ConversationService } from "./services/conversation-service.js";
+import { DoubleChargeWorkflow } from "./services/double-charge-workflow.js";
 import { FeedbackReviewService } from "./services/feedback-review-service.js";
+import { RoutedAgentService } from "./services/routed-agent-service.js";
 import { StandaloneQuestionWriter } from "./services/standalone-question-writer.js";
 import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
+import { TicketTriager } from "./services/ticket-triager.js";
 
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
@@ -164,15 +167,24 @@ const mcpTools = new ToolRegistry(
     forTicket(computeRefundTool(billing, crm, { today }), ticketService),
     forTicket(proposeRefundTool(billing, crm, approvals, { today }), ticketService),
   ],
-  { logger }
+  { logger },
 );
 const effort = process.env.AGENT_EFFORT;
+const tenantName = (tenantId: string) => ({ factura: "Factura", stocky: "Stocky" })[tenantId] ?? tenantId;
 const agentService = new AgentService(llm, tools, {
   logger,
   streamer, // 4.5b : la réponse de l'agent s'écrit au fil de l'eau
   today,
-  tenantName: (tenantId) => ({ factura: "Factura", stocky: "Stocky" })[tenantId] ?? tenantId,
+  tenantName,
   ...(effort === "low" || effort === "medium" || effort === "high" ? { effort } : {}),
+});
+// 6.2c : le tri décide qui traite le ticket. Un double prélèvement seul → le workflow. Tout le reste → l'agent.
+const routedAgentService = new RoutedAgentService({
+  agent: agentService,
+  tickets: ticketService,
+  triager: new TicketTriager(llm),
+  doubleCharge: new DoubleChargeWorkflow({ billing, crm, tools, llm, logger, today, tenantName }),
+  logger,
 });
 
 const corsOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:5173").split(",").map((o) => o.trim());
@@ -186,7 +198,7 @@ const server = createApp({
   askService,
   conversationService: new ConversationService(new PgConversationRepository(pool), logger, new StandaloneQuestionWriter(llm)), // 5.9a, 5.9b
   feedbackReviewService: new FeedbackReviewService(new PgFeedbackRepository(pool)), // 5.9d-3
-  agentService,
+  agentService: routedAgentService, // 6.2c
   knowledgeSourceService,
   knowledgeDocumentService,
   searchSandboxService,

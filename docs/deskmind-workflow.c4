@@ -1,0 +1,62 @@
+// DeskMind : tri, workflow « double prélèvement » et aiguillage (leçon 6, étape 6.2). Complète deskmind-agent.c4.
+// Idée centrale : le code choisit le chemin quand les étapes sont connues. Au moindre doute, l'agent.
+ 
+model {
+  extend deskmind.backend {
+    routedAgent = component 'RoutedAgentService (aiguillage)' {
+      technology 'services/routed-agent-service.ts (6.2c)'
+      description 'Enveloppe AgentService : même méthode stream, mêmes événements. Tri en panne ou workflow retiré : l’agent.'
+    }
+    ticketTriager = component 'TicketTriager' {
+      technology 'services/ticket-triager.ts, LLM + schéma (6.2a)'
+      description 'Décrit le ticket : catégorie, et ce que le client attendrait encore. Ne choisit pas le chemin.'
+    }
+    ticketRoute = component 'ticket-route' {
+      technology 'policies/ticket-route.ts, fonction pure (6.2a)'
+      description 'Le workflow seulement s’il règle TOUT le ticket. Sinon, l’agent.'
+    }
+    doubleCharge = component 'DoubleChargeWorkflow' {
+      technology 'services/double-charge-workflow.ts (6.2b)'
+      description 'Lire, trouver le doublon, créer la demande, rédiger. Un seul appel au LLM, sans outil. Se retire avant d’agir.'
+    }
+  }
+ 
+  deskmind.backend.agentController -> deskmind.backend.routedAgent 'ticket + ToolContext'
+  deskmind.backend.routedAgent -> deskmind.backend.ticketTriager '1. trier'
+  deskmind.backend.ticketTriager -> deskmind.backend.llmComplete 'texte du ticket, données sensibles masquées'
+  deskmind.backend.routedAgent -> deskmind.backend.ticketRoute '2. choisir le chemin'
+  deskmind.backend.routedAgent -> deskmind.backend.doubleCharge '3a. double prélèvement seul'
+  deskmind.backend.routedAgent -> deskmind.backend.agentService '3b. tout le reste'
+  deskmind.backend.doubleCharge -> deskmind.backend.clients 'compte et factures, en parallèle'
+  deskmind.backend.doubleCharge -> deskmind.backend.refundPolicy 'quelle facture est en double ?'
+  deskmind.backend.doubleCharge -> deskmind.backend.toolRegistry 'proposeRefund, appelé par le CODE'
+  deskmind.backend.doubleCharge -> deskmind.backend.llmComplete 'rédiger à partir des faits'
+}
+ 
+views {
+ 
+  view aiguillage {
+    title 'Aiguillage : workflow ou agent (6.2)'
+    description 'Un seul point d’entrée. L’écran ne voit pas la différence.'
+    include client, llm, deskmind.front, deskmind.backend.agentController
+    include deskmind.backend.routedAgent, deskmind.backend.ticketTriager, deskmind.backend.ticketRoute
+    include deskmind.backend.doubleCharge, deskmind.backend.agentService, deskmind.backend.llmComplete
+    include deskmind.backend.toolRegistry, deskmind.backend.refundPolicy, deskmind.backend.clients
+  }
+ 
+  dynamic view workflowDoublePrelevement {
+    title 'Ticket f1 par le workflow (6.2b)'
+    description 'Deux appels au LLM, à des endroits connus : le tri et la rédaction.'
+ 
+    deskmind.backend.agentController -> deskmind.backend.routedAgent 'ticket f1, client CUS-0042'
+    deskmind.backend.routedAgent -> deskmind.backend.ticketTriager '« prélevé deux fois »'
+    deskmind.backend.ticketTriager -> deskmind.backend.llmComplete '→ double_charge, il ne reste rien'
+    deskmind.backend.routedAgent -> deskmind.backend.ticketRoute '→ double_charge_workflow'
+    deskmind.backend.routedAgent -> deskmind.backend.doubleCharge 'run(ticket, contexte)'
+    deskmind.backend.doubleCharge -> deskmind.backend.clients 'compte + factures'
+    deskmind.backend.doubleCharge -> deskmind.backend.refundPolicy '→ INV-2026-00097, doublon de la 96'
+    deskmind.backend.doubleCharge -> deskmind.backend.toolRegistry 'proposeRefund : 106,80 €, en attente'
+    deskmind.backend.doubleCharge -> deskmind.backend.llmComplete 'analyse + brouillon'
+  }
+}
+ 

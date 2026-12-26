@@ -47,7 +47,7 @@ export interface AppDeps {
   askService: Pick<AskService, "stream">; // 5.8b : le vrai service, ou celui qui l'enveloppe avec le cache
   conversationService?: ConversationService; // 5.9a : l'historique de /ask
   feedbackReviewService?: FeedbackReviewService; // 5.9d-3 : relire les 👎 (admin)
-  agentService: AgentService;
+  agentService: Pick<AgentService, "stream">; // 6.2c : l'agent, ou l'aiguillage qui l'enveloppe
   approvalService: ApprovalService;
   tokenVerifier: TokenVerifier;
   logger: Logger;

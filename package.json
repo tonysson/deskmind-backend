@@ -22,6 +22,7 @@
     "token": "tsx --env-file-if-exists=.env scripts/dev-token.ts",
     "token:admin1": "tsx --env-file-if-exists=.env scripts/dev-token.ts factura admin-1 admin",
     "token:admin2": "tsx --env-file-if-exists=.env scripts/dev-token.ts factura admin-2 admin",
+    "eval:routing": "tsx --env-file-if-exists=.env scripts/eval-routing.ts",
     "agent": "tsx --env-file-if-exists=.env scripts/agent.ts",
     "eval:agent": "tsx --env-file-if-exists=.env scripts/eval-agent.ts",
     "eval:answers": "tsx --env-file-if-exists=.env scripts/eval-answers.ts",
@@ -43,7 +44,9 @@
     "follow-up:try": "tsx --env-file-if-exists=.env scripts/follow-up-try.ts",
     "eval:gate": "tsx scripts/eval-gate.ts",
     "eval:add": "tsx scripts/eval-add.ts",
-    "mcp:inspect": "npx -y @modelcontextprotocol/inspector node --env-file=.env --import tsx src/mcp-stdio.ts"
+    "mcp:inspect": "npx -y @modelcontextprotocol/inspector node --env-file=.env --import tsx src/mcp-stdio.ts",
+    "workflow:try": "tsx --env-file-if-exists=.env scripts/workflow-try.ts",
+    "triage:try": "tsx --env-file-if-exists=.env scripts/triage-try.ts"
   },
   "keywords": [],
   "author": "",

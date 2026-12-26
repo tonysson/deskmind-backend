@@ -10,7 +10,7 @@ import type { TicketService } from "../services/ticket-service.js";
 
 export interface AgentControllerDeps {
   ticketService: TicketService;
-  agentService: AgentService;
+  agentService: Pick<AgentService, "stream">; // 6.2c : l'agent, ou l'aiguillage qui l'enveloppe
   logger: Logger;
 }
 
