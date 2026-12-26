@@ -42,12 +42,13 @@ describe("GET /me", () => {
       userId: "admin-1",
       tenantId: "factura",
       role: "admin",
-      permissions: { manageKnowledge: true },
+      permissions: { manageKnowledge: true, viewAiUsage: true },
     });
   });
 
-  it("un agent ne gère pas la base", async () => {
+  it("un agent ne gère pas la base et ne voit pas les dépenses", async () => {
     const res = await request(buildApp()).get("/me").set("Authorization", `Bearer ${await tokenFor("agent")}`).expect(200);
     expect(res.body.permissions.manageKnowledge).toBe(false);
+    expect(res.body.permissions.viewAiUsage).toBe(false);
   });
 });

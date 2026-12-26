@@ -3,6 +3,7 @@ import express from "express";
 import type { ToolRegistry } from "./agent/tools/tool-registry.js";
 import type { TokenVerifier } from "./auth/jwt.js";
 import { createAgentController } from "./controllers/agent-controller.js";
+import { createAiUsageController } from "./controllers/ai-usage-controller.js";
 import { createApprovalController } from "./controllers/approval-controller.js";
 import { createAskController } from "./controllers/ask-controller.js";
 import { createConversationController } from "./controllers/conversation-controller.js";
@@ -19,6 +20,7 @@ import { errorHandler } from "./middlewares/error-handler.js";
 import { costLimit, memoryRateLimiters, type RateLimiters } from "./middlewares/rate-limit.js";
 import { requestContext } from "./middlewares/request-context.js";
 import type { Logger } from "./observability/logger.js";
+import { aiUsageRoutes } from "./routes/ai-usage-routes.js";
 import { approvalRoutes } from "./routes/approval-routes.js";
 import { askRoutes } from "./routes/ask-routes.js";
 import { conversationRoutes } from "./routes/conversation-routes.js";
@@ -31,6 +33,7 @@ import { meRoutes } from "./routes/me-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { AgentService } from "./services/agent-service.js";
 import type { AiBudgetService } from "./services/ai-budget-service.js";
+import type { AiUsageService } from "./services/ai-usage-service.js";
 import type { ApprovalService } from "./services/approval-service.js";
 import type { AskService } from "./services/ask-service.js";
 import type { ConversationService } from "./services/conversation-service.js";
@@ -58,6 +61,7 @@ export interface AppDeps {
   // Absent = des compteurs en mémoire (tests, dev) : la limite existe TOUJOURS, c'est le défaut sûr.
   rateLimiters?: RateLimiters;
   aiBudgetService?: Pick<AiBudgetService, "allows">; // 7.5b : le budget mensuel de chaque client. Absent = pas de budget (tests)
+  aiUsageService?: Pick<AiUsageService, "currentMonth">; // 7.6 : la consommation du mois (admin)
   // 4.4b : l'extrait d'une source citée. Optionnel : absent, la route n'existe pas (les tests des autres routes n'en ont pas besoin).
   knowledgeSourceService?: KnowledgeSourceService;
   // 5.1d-2 : l'import de documents par les admins. Optionnel, pour la même raison.
@@ -95,6 +99,10 @@ export function createApp(deps: AppDeps) {
     ticketRoutes(createTicketController(deps), createAgentController(deps), limit),
   );
   app.use("/ask", authenticate(deps.tokenVerifier), askRoutes(createAskController(deps), limit));
+  // 7.6 : ce que MON entreprise a dépensé en IA ce mois-ci (admin).
+  if (deps.aiUsageService) {
+    app.use("/ai-usage", authenticate(deps.tokenVerifier), aiUsageRoutes(createAiUsageController({ aiUsageService: deps.aiUsageService })));
+  }
   // 5.9c : relire ses conversations.
   if (deps.conversationService) {
     const conversationService = deps.conversationService;

@@ -47,6 +47,7 @@ import type { Retriever } from "./retrieval/retriever.js";
 import { RewritingRetriever } from "./retrieval/rewriting-retriever.js";
 import { AgentService } from "./services/agent-service.js";
 import { AiBudgetService } from "./services/ai-budget-service.js";
+import { AiUsageService } from "./services/ai-usage-service.js";
 import { ApprovalService } from "./services/approval-service.js";
 import { AskService } from "./services/ask-service.js";
 import { type CachedAnswer, CachedAskService } from "./services/cached-ask-service.js";
@@ -67,7 +68,9 @@ const stopTracing = startTracing(process.env); // 5.10a : éteint si OTEL_EXPORT
 const pool = createPool(databaseUrlFromEnv()); // UN pool PostgreSQL pour toute l'application
 // 7.5a : chaque appel LLM va à DEUX endroits : la ligne llm.call dans les logs, et le compte du client en base.
 const llmCallLogger = new LlmCallLogger(logger);
-const tenantCosts = new TenantCostTracker(new PgAiCostRepository(pool), logger);
+const aiCosts = new PgAiCostRepository(pool);
+const aiBudgets = new PgAiBudgetRepository(pool);
+const tenantCosts = new TenantCostTracker(aiCosts, logger);
 const { llm, streamer } = createLlm(process.env, {
   record: (entry) => {
     llmCallLogger.record(entry);
@@ -230,7 +233,8 @@ const server = createApp({
   corsOrigins,
   // Les compteurs dans PostgreSQL : la limite tient même avec plusieurs serveurs (3.7e-2).
   rateLimiters: postgresRateLimiters(pool, rateLimitConfigFromEnv(process.env)),
-  aiBudgetService: new AiBudgetService(new PgAiBudgetRepository(pool), logger), // 7.5b
+  aiBudgetService: new AiBudgetService(aiBudgets, logger), // 7.5b
+  aiUsageService: new AiUsageService(aiCosts, aiBudgets), // 7.6
 }).listen(
   port,
   () => {

@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { authOf } from "../middlewares/authenticate.js";
+import { canViewAiUsage } from "../policies/ai-usage.js";
 import { canManageKnowledge } from "../policies/knowledge-admin.js";
 
 // 5.2a : « qui suis-je, et qu'est-ce que j'ai le droit de faire ? », vu par le SERVEUR.
@@ -15,6 +16,7 @@ export function createMeController() {
         role: auth.role,
         permissions: {
           manageKnowledge: canManageKnowledge(auth), // l'onglet « Base de connaissances »
+          viewAiUsage: canViewAiUsage(auth), // 7.6 : l'onglet « Consommation »
         },
       });
     },

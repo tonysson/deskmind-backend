@@ -31,4 +31,17 @@ describe.skipIf(!databaseUrl)("PgAiCostRepository (7.5a)", () => {
       { service: "rerank", calls: 1, cost: 0.002 },
     ]);
   });
+
+  it("7.6 : le décompte du mois : ce client seulement, sans le mois d'avant ; sans dépense, une liste vide", async () => {
+    const costs = new PgAiCostRepository(pool);
+    const other = `${tenant}-lecture`;
+    expect((await costs.currentMonthLines(other)).lines).toEqual([]);
+
+    await costs.add(other, "rerank", 0.002);
+    await pool.query("INSERT INTO ai_costs VALUES ($1, date_trunc('month', now() AT TIME ZONE 'UTC')::date - 1, 'llm', 9, 9)", [other]);
+
+    const { month, lines } = await costs.currentMonthLines(other);
+    expect(lines).toMatchObject([{ service: "rerank", calls: 1, costUsd: 0.002 }]);
+    expect(lines[0]!.day).toMatch(new RegExp(`^${month}-\\d\\d$`));
+  });
 });
