@@ -1,0 +1,69 @@
+// DeskMind : serveur MCP (leçon 6, étape 6.1). Complète deskmind-agent.c4 et deskmind-rag.c4.
+// Idée centrale : une deuxième porte d'entrée vers les MÊMES outils. L'assistant extérieur propose, il ne décide jamais.
+ 
+model {
+ 
+  assistant = external 'Claude Code' {
+    technology 'host + client MCP, sur le poste de l’utilisateur'
+    description 'Fait tourner la boucle et le modèle. DeskMind ne contrôle ni le modèle ni le prompt. Remplaçable par tout client MCP.'
+  }
+ 
+  extend deskmind.backend {
+    mcpController = component 'mcp-controller' {
+      technology 'POST /mcp, routes/mcp-routes.ts (6.1b)'
+      description 'Même JWT et même limite de débit que l’API. Un serveur MCP neuf par requête : rien n’est partagé entre deux utilisateurs.'
+    }
+    mcpServer = component 'mcp-server (le pont)' {
+      technology 'mcp/mcp-server.ts, @modelcontextprotocol/server (6.1a)'
+      description 'Publie les outils d’un ToolRegistry au format MCP. Ne contient aucun outil.'
+    }
+    mcpTools = component 'ToolRegistry « MCP »' {
+      technology 'server.ts : searchKnowledge, getCustomerAccount, getInvoices, computeRefund, proposeRefund'
+      description 'Une liste à part de celle de l’agent. AUCUN outil pour approuver une demande.'
+    }
+    forTicket = component 'forTicket' {
+      technology 'agent/tools/for-ticket.ts (6.1c)'
+      description 'Décorateur : demande un ticketId, retrouve le client dans le tenant du jeton, puis appelle l’outil d’origine.'
+    }
+  }
+ 
+  client -> assistant 'pose sa question'
+  assistant -> deskmind.backend.authenticate 'POST /mcp + JWT' {
+    technology 'MCP sur HTTP (JSON-RPC)'
+  }
+  deskmind.backend.authenticate -> deskmind.backend.mcpController 'identité prouvée'
+  deskmind.backend.mcpController -> deskmind.backend.mcpServer 'créé avec l’identité du jeton'
+  deskmind.backend.mcpServer -> deskmind.backend.mcpTools 'tools/list, tools/call'
+  deskmind.backend.mcpTools -> deskmind.backend.tools 'searchKnowledge'
+  deskmind.backend.mcpTools -> deskmind.backend.forTicket 'outils liés à un client'
+  deskmind.backend.forTicket -> deskmind.backend.tools 'mêmes outils, avec le client dans le contexte'
+}
+ 
+views {
+ 
+  view mcp {
+    title 'DeskMind ouvert aux assistants (6.1)'
+    description 'Deux portes d’entrée, les mêmes outils et les mêmes règles.'
+    include client, assistant, teamLead
+    include deskmind.front, deskmind.db
+    include deskmind.backend.authenticate, deskmind.backend.mcpController, deskmind.backend.mcpServer
+    include deskmind.backend.mcpTools, deskmind.backend.forTicket, deskmind.backend.tools
+    include deskmind.backend.approvalRepository, deskmind.backend.approvalService
+  }
+ 
+  dynamic view remboursementParMcp {
+    title 'Claude propose, un humain valide (6.1d)'
+    description 'Le montant est calculé par le code. L’approbation n’existe pas en MCP.'
+ 
+    client -> assistant '« propose le remboursement du ticket f1 »'
+    assistant -> deskmind.backend.authenticate 'tools/call proposeRefund { ticketId, invoiceId, reason }'
+    deskmind.backend.authenticate -> deskmind.backend.mcpController 'factura, agent-1'
+    deskmind.backend.mcpController -> deskmind.backend.mcpServer 'serveur neuf, avec cette identité'
+    deskmind.backend.mcpServer -> deskmind.backend.mcpTools 'arguments validés'
+    deskmind.backend.mcpTools -> deskmind.backend.forTicket 'f1 → client CUS-0042'
+    deskmind.backend.forTicket -> deskmind.backend.tools 'sans ticketId, avec le client'
+    deskmind.backend.tools -> deskmind.backend.approvalRepository 'demande EN ATTENTE, 106,80 €'
+    teamLead -> deskmind.backend.approvalService 'approuve ou refuse, dans DeskMind'
+  }
+}
+ 

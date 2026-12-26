@@ -1,5 +1,6 @@
 import cors from "cors";
 import express from "express";
+import type { ToolRegistry } from "./agent/tools/tool-registry.js";
 import type { TokenVerifier } from "./auth/jwt.js";
 import { createAgentController } from "./controllers/agent-controller.js";
 import { createApprovalController } from "./controllers/approval-controller.js";
@@ -9,6 +10,7 @@ import { createFeedbackController } from "./controllers/feedback-controller.js";
 import { createKnowledgeController } from "./controllers/knowledge-controller.js";
 import { createKnowledgeDocumentController } from "./controllers/knowledge-document-controller.js";
 import { createSearchSandboxController } from "./controllers/search-sandbox-controller.js";
+import { createMcpController } from "./controllers/mcp-controller.js";
 import { createMeController } from "./controllers/me-controller.js";
 import { createTicketController } from "./controllers/ticket-controller.js";
 import { authenticate } from "./middlewares/authenticate.js";
@@ -23,6 +25,7 @@ import { feedbackRoutes } from "./routes/feedback-routes.js";
 import { knowledgeDocumentRoutes } from "./routes/knowledge-document-routes.js";
 import { knowledgeRoutes } from "./routes/knowledge-routes.js";
 import { searchSandboxRoutes } from "./routes/search-sandbox-routes.js";
+import { mcpRoutes } from "./routes/mcp-routes.js";
 import { meRoutes } from "./routes/me-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { AgentService } from "./services/agent-service.js";
@@ -56,6 +59,7 @@ export interface AppDeps {
   // 5.1d-2 : l'import de documents par les admins. Optionnel, pour la même raison.
   knowledgeDocumentService?: KnowledgeDocumentService;
   searchSandboxService?: SearchSandboxService; // 5.4c-1
+  mcpTools?: ToolRegistry; // 6.1b : les outils publiés en MCP. Absent = pas de route /mcp
 }
 
 export function createApp(deps: AppDeps) {
@@ -118,6 +122,11 @@ export function createApp(deps: AppDeps) {
   if (deps.knowledgeSourceService) {
     const knowledgeSourceService = deps.knowledgeSourceService;
     app.use("/knowledge", authenticate(deps.tokenVerifier), knowledgeRoutes(createKnowledgeController({ knowledgeSourceService })));
+  }
+  // 6.1b : la porte d'entrée des assistants (Claude, Cursor…). Même jeton et même limite de débit que le reste de l'API.
+  if (deps.mcpTools) {
+    const mcpTools = deps.mcpTools;
+    app.use("/mcp", authenticate(deps.tokenVerifier), mcpRoutes(createMcpController({ mcpTools }), limit));
   }
 
   app.use(errorHandler(deps.logger)); // toujours en DERNIER

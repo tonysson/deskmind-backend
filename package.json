@@ -42,7 +42,8 @@
     "eval:semantic-cache": "tsx --env-file-if-exists=.env scripts/eval-semantic-cache.ts",
     "follow-up:try": "tsx --env-file-if-exists=.env scripts/follow-up-try.ts",
     "eval:gate": "tsx scripts/eval-gate.ts",
-    "eval:add": "tsx scripts/eval-add.ts"
+    "eval:add": "tsx scripts/eval-add.ts",
+    "mcp:inspect": "npx -y @modelcontextprotocol/inspector node --env-file=.env --import tsx src/mcp-stdio.ts"
   },
   "keywords": [],
   "author": "",
@@ -50,6 +51,7 @@
   "type": "module",
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@opentelemetry/sdk-trace": "^3.2.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
@@ -70,6 +72,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/exporter-trace-otlp-http": "^0.303.0",
     "@opentelemetry/instrumentation-undici": "^0.37.0",

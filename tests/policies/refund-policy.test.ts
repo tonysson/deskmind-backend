@@ -35,6 +35,15 @@ describe("computeRefund (CGV article 7)", () => {
     expect(computeRefund({ invoice: b, otherInvoices: [b], account: account(), reason: "double_charge", today }).eligible).toBe(false);
   });
 
+  it("double prélèvement : la première facture reste due, seules les suivantes sont remboursables", () => {
+    // Trois paiements pour le même mois : on en garde un, on en rembourse deux.
+    const otherInvoices = [monthly("INV-3"), monthly("INV-1"), monthly("INV-2")];
+    const refund = (id: string) => computeRefund({ invoice: monthly(id), otherInvoices, account: account(), reason: "double_charge", today });
+
+    expect([refund("INV-1"), refund("INV-2"), refund("INV-3")].map((r) => r.eligible)).toEqual([false, true, true]);
+    expect(refund("INV-1").explanation).toContain("À rembourser : INV-3, INV-2");
+  });
+
   it("mauvais tarif : rembourse le trop-perçu par rapport au plan du client", () => {
     // Facturé Pro (39 €) alors que le client est en Starter (15 €) : 24 € HT, 28,80 € TTC (scénario AG-02).
     const result = computeRefund({ invoice: monthly("INV-1"), otherInvoices: [], account: account({ plan: "starter" }), reason: "wrong_price", today });

@@ -2,6 +2,7 @@ import { CohereClientV2 } from "cohere-ai";
 import OpenAI from "openai";
 import { PgBoss } from "pg-boss";
 import { computeRefundTool } from "./agent/tools/compute-refund.js";
+import { forTicket } from "./agent/tools/for-ticket.js";
 import { getCustomerAccountTool } from "./agent/tools/get-customer-account.js";
 import { getInvoicesTool } from "./agent/tools/get-invoices.js";
 import { proposeRefundTool } from "./agent/tools/propose-refund.js";
@@ -151,6 +152,20 @@ const tools = new ToolRegistry(
   ],
   { logger },
 );
+// 6.1b : ce qu'on publie en MCP, dans une liste À PART : ajouter un outil à l'agent ne l'ouvre pas aux assistants extérieurs.
+// 6.1c : les outils d'un client sont enveloppés par forTicket. L'appelant donne un ticket, jamais un client.
+const mcpTools = new ToolRegistry(
+  [
+    searchKnowledgeTool(retriever),
+    forTicket(getCustomerAccountTool(crm), ticketService),
+    forTicket(getInvoicesTool(billing), ticketService),
+    // 6.1d : le seul outil qui ÉCRIT est proposeRefund, et il ne crée qu'une demande. Aucun outil d'approbation ici, et c'est voulu :
+    // sinon, l'assistant pourrait valider lui-même ce qu'il a proposé.
+    forTicket(computeRefundTool(billing, crm, { today }), ticketService),
+    forTicket(proposeRefundTool(billing, crm, approvals, { today }), ticketService),
+  ],
+  { logger }
+);
 const effort = process.env.AGENT_EFFORT;
 const agentService = new AgentService(llm, tools, {
   logger,
@@ -175,6 +190,7 @@ const server = createApp({
   knowledgeSourceService,
   knowledgeDocumentService,
   searchSandboxService,
+  mcpTools, // 6.1b
   tokenVerifier,
   logger,
   corsOrigins,

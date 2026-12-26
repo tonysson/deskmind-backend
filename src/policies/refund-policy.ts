@@ -68,8 +68,10 @@ function eligible(invoice: Invoice, reason: RefundReason, amountHtCents: number,
 }
 
 // CGV 7.3 : un doublon = une AUTRE facture payée, même période, même montant. Remboursement intégral.
+// Dans le groupe, la PREMIÈRE facture émise est la vraie : elle reste due. Seules les suivantes sont remboursables.
+// Sans cette règle, chacune est le doublon de l'autre, et deux demandes approuvées rembourseraient tout.
 function doubleCharge({ invoice, otherInvoices }: RefundInput, refuse: Refuse): RefundComputation {
-  const twin = otherInvoices.find(
+  const same = otherInvoices.filter(
     (o) =>
       o.id !== invoice.id &&
       o.status === "paid" &&
@@ -77,8 +79,19 @@ function doubleCharge({ invoice, otherInvoices }: RefundInput, refuse: Refuse): 
       o.periodEnd === invoice.periodEnd &&
       o.amountTtcCents === invoice.amountTtcCents,
   );
-  if (!twin) return refuse("CGV 7.3", "Aucune autre facture payée pour la même période et le même montant : pas de doublon constaté.");
-  return eligible(invoice, "double_charge", invoice.amountHtCents, "CGV 7.3", `Doublon de ${twin.id} : remboursement intégral sous 10 jours ouvrés.`);
+  if (same.length === 0) return refuse("CGV 7.3", "Aucune autre facture payée pour la même période et le même montant : pas de doublon constaté.");
+
+  const original = same.find((o) => issuedBefore(o, invoice));
+  if (!original) {
+    const duplicates = same.map((o) => o.id).join(", ");
+    return refuse("CGV 7.3", `${invoice.id} est la facture d'origine, elle reste due. À rembourser : ${duplicates}.`);
+  }
+  return eligible(invoice, "double_charge", invoice.amountHtCents, "CGV 7.3", `Doublon de ${original.id} : remboursement intégral sous 10 jours ouvrés.`);
+}
+
+// Date d'émission, puis numéro : deux factures du même jour ont toujours le même ordre.
+function issuedBefore(a: Invoice, b: Invoice): boolean {
+  return a.issuedAt === b.issuedAt ? a.id < b.id : a.issuedAt < b.issuedAt;
 }
 
 // CGV 7.3 : mauvais tarif = trop-perçu entre le montant facturé et le prix catalogue du plan du client.
