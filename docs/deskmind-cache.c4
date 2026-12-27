@@ -1,6 +1,6 @@
 // DeskMind : le cache des réponses de /ask (leçon 5, étape 5.8). Complète deskmind-reranking-contexte.c4.
 // Idée centrale : tout ce qui peut changer la réponse est dans la CLÉ. On n'efface rien : la documentation change → autre clé.
-// Mesuré chez Teyi : premier mot 4 128 ms → 5 ms. Cache sémantique mesuré puis écarté (aucun seuil sûr).
+// Mesuré : premier mot 4 128 ms → 5 ms. Cache sémantique mesuré puis écarté (aucun seuil sûr).
  
 model {
  
@@ -49,7 +49,7 @@ views {
   }
  
   dynamic view questionResservie {
-    title 'La même question, deux fois (mesuré chez Teyi)'
+    title 'La même question, deux fois'
     description '1re fois : premier mot à 4 128 ms. 2e fois : 5 ms, aucun appel externe.'
  
     client -> deskmind.front 'Combien coûte le plan Pro ? (1re fois)'

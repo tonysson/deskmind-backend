@@ -35,7 +35,7 @@ export class ImportGuard implements DocumentGuard {
 
   async check(filename: string, text: string): Promise<DocumentRejection | null> {
     const findings = detectPersonalData(text);
-    // Décision de Teyi (5.5) : un document avec des données personnelles est REFUSÉ, pas masqué.
+    // Décision (5.5) : un document avec des données personnelles est REFUSÉ, pas masqué.
     // Et on s'arrête là : inutile de payer le LLM pour un document déjà refusé.
     if (findings.length > 0) return personalDataRejection(findings);
 

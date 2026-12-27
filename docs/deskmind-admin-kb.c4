@@ -65,7 +65,7 @@ views {
 
   dynamic view relirePublier {
     title 'Relire, publier, et ne rien repayer (5.4b à 5.4b-3)'
-    description 'Publier ne change que trust : les vecteurs restent bons. Mesuré chez Teyi : 5 ré-étiquetés, 0 token, 43 ms (avant : 480 tokens, 545 ms).'
+    description 'Publier ne change que trust : les vecteurs restent bons. Mesuré  : 5 ré-étiquetés, 0 token, 43 ms (avant : 480 tokens, 545 ms).'
 
     kbAdmin -> chunkExplorer 'admin-2 ouvre procedure-onboarding-enterprise.pdf (importé par admin-1)'
     chunkExplorer -> deskmind.backend.docController 'GET /knowledge/documents/:id/chunks'
@@ -95,7 +95,7 @@ views {
 
   dynamic view bacASable {
     title 'Le bac à sable : 1 embedding, 3 recherches en parallèle (5.4c)'
-    description 'Mesuré chez Teyi : embedding 1 275 ms, SQL 47 à 97 ms. L’embedding domine ; on attend la requête SQL la plus lente, pas la somme.'
+    description 'Mesuré: embedding 1 275 ms, SQL 47 à 97 ms. L’embedding domine ; on attend la requête SQL la plus lente, pas la somme.'
 
     kbAdmin -> searchSandbox '« Comment corriger un rejet de facture pour TVA manquante ? », voir comme un agent'
     searchSandbox -> searchSandbox 'l’URL devient ?q=…&scope=all ; la query (mode, question) n’est pas en cache'

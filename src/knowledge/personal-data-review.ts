@@ -37,7 +37,7 @@ export function windowChunks<T extends { text: string }>(chunks: T[], maxChars =
   return windows;
 }
 
-// 5.5d : la LECTURE COMPLÈTE (option B choisie par Teyi). Elle ne refuse JAMAIS : elle signale.
+// 5.5d : la LECTURE COMPLÈTE. Elle ne refuse JAMAIS : elle signale.
 // Pourquoi pas un refus ? Plus le LLM lit de fenêtres, plus il a d'occasions de se tromper : en mode refus,
 // un document de 200 pages serait refusé pour un faux positif. En mode signalement, l'humain tranche.
 export class PersonalDataReviewer {

@@ -46,7 +46,7 @@ describe("detectPersonalData", () => {
     expect(detectPersonalData(text)).toEqual([]);
   });
 
-  it("un e-mail collé au mot suivant par l'extraction PDF ne l'avale pas (CV de Teyi)", () => {
+  it("un e-mail collé au mot suivant par l'extraction PDF ne l'avale pas", () => {
     const text = "# jean.dupont87@gmail.comJEAN DUPONT";
     expect(maskPersonalData(text, detectPersonalData(text))).toBe("# [EMAIL]JEAN DUPONT");
   });

@@ -4,3 +4,4 @@ node_modules
 eval-results/
 .cache/
 .github/modernize/
+dist

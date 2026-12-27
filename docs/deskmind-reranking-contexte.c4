@@ -1,12 +1,12 @@
 // DeskMind : le reranking et le contextual retrieval (leçon 5, étape 5.7).
 // Complète deskmind-reecriture.c4 (question) et deskmind-ingestion.c4 (documents).
 // Deux moments différents : le CONTEXTE est écrit à l'INDEXATION (une fois), le RERANKING se fait à chaque QUESTION.
-// Mesuré chez Teyi : réécriture + rerank = Recall@5 1,000 sur les 2 jeux ; le contexte n'ajoute pas de gain visible (gardé activé, décision du 22/12).
+// Mesuré : réécriture + rerank = Recall@5 1,000 sur les 2 jeux ; le contexte n'ajoute pas de gain visible (gardé activé, décision du 22/12).
  
 model {
  
   cohere = external 'Cohere Rerank' {
-    description 'API de reranking (rerank-v4.0-fast chez Teyi). Lit la question ET le passage ensemble. ≈ 250 ms, 1 unité facturée par recherche. Clé d’essai : 10 appels par minute.'
+    description 'API de reranking (rerank-v4.0-fast). Lit la question ET le passage ensemble. ≈ 250 ms, 1 unité facturée par recherche. Clé d’essai : 10 appels par minute.'
   }
  
   extend deskmind.backend {
@@ -80,7 +80,7 @@ views {
  
   dynamic view questionReclassee {
     title 'Une question, de la réécriture au reranking (5.7c)'
-    description 'Mesuré chez Teyi : réécriture 1 358 ms, reranking 272 ms pour 20 candidats, 0 repli.'
+    description 'Mesuré : réécriture 1 358 ms, reranking 272 ms pour 20 candidats, 0 repli.'
  
     deskmind.backend.askService -> deskmind.backend.rerankingRetriever 'search(question masquée, filtre, 5)'
     deskmind.backend.rerankingRetriever -> deskmind.backend.rewritingRetriever 'search(question, filtre, 20)'

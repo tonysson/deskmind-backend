@@ -1,5 +1,23 @@
 # Infrastructure de DÉVELOPPEMENT : une base PostgreSQL avec l'extension pgvector.
 # Lancer : docker compose up -d     Arrêter : docker compose down     Tout effacer : docker compose down -v
+#
+# 8.1b : avec « --profile app », la même commande lance AUSSI DeskMind (migration, API, worker) depuis l'image Docker,
+# comme en production. Sans ce profil, rien ne change : tu gardes npm run dev et npm run worker.
+#   docker build -t deskmind-backend .
+#   docker compose --profile app up -d
+
+# Ce que les trois rôles ont en commun. « x- » : Compose ignore ce bloc, il sert seulement de modèle (&app, repris par *app).
+x-app: &app
+  profiles: ["app"]
+  image: deskmind-backend # construite à part, UNE fois pour les trois rôles : docker build -t deskmind-backend .
+  pull_policy: never # elle n'existe que chez toi : ne jamais la chercher sur Internet
+  env_file: .env # tes clés sont données au LANCEMENT. Elles ne sont pas dans l'image.
+  environment: # passe avant le .env
+    # Dans un conteneur, « localhost » désigne le conteneur lui-même. On appelle les autres par leur nom de service.
+    DATABASE_URL: postgres://deskmind:deskmind@db:5432/deskmind
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    LOG_PRETTY: "false" # l'affichage en couleurs (pino-pretty) est un outil de dev : il n'est pas dans l'image
+
 services:
   db:
     image: pgvector/pgvector:pg17 # PostgreSQL 17 + pgvector déjà installé
@@ -33,6 +51,38 @@ services:
       - "16686:16686" # l'écran
       - "4318:4318" # l'entrée des traces (OTLP sur HTTP)
     # Pas de volume : les traces restent en mémoire, et disparaissent avec le conteneur. Suffisant en dev.
+
+  # 8.1b : les trois rôles. UNE image, trois commandes.
+  migrate:
+    <<: *app
+    command: ["node", "node_modules/node-pg-migrate/bin/node-pg-migrate.js", "up"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app # pas de « command » : c'est le rôle par défaut de l'image
+    ports:
+      - "3000:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully # base à jour d'abord. Si la migration échoue, l'API ne démarre pas.
+    healthcheck:
+      # /ready et pas /health : « peut-elle travailler ? ». L'image n'a pas curl, mais elle a Node.
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/ready').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 7s
+      retries: 2
+      start_period: 15s
+    stop_grace_period: 40s # le temps de finir une réponse en cours. Par défaut, Docker tue après 10 s.
+
+  worker:
+    <<: *app
+    command: ["node", "--enable-source-maps", "dist/worker.js"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 40s # plus que les 30 s que worker.ts se donne pour finir ses tâches
 
 volumes:
   pgdata:

@@ -8,7 +8,7 @@ import { detectPersonalData, maskPersonalData } from "./detect-personal-data.js"
 const classificationSchema = z.strictObject({
   supportDocument: z.boolean(),
   aboutPerson: z.boolean(),
-  suspiciousInstructions: z.boolean(), // 5.5b (éval de Teyi) : une injection se DEMANDE explicitement, elle ne se devine pas dans « reason »
+  suspiciousInstructions: z.boolean(), // 5.5b : une injection se DEMANDE explicitement, elle ne se devine pas dans « reason »
   kind: z.string(),
   reason: z.string(),
 });

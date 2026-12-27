@@ -25,7 +25,7 @@ const databaseUrl = databaseUrlFromEnv();
 const retentionDays = parseRetentionDays(process.env.CONVERSATION_RETENTION_DAYS); // 5.9a-2 : en premier, une erreur ici arrête tout
 
 // Deux pools : le nôtre (documents, chunks) et celui de pg-boss (ses tables). Même base, connexions séparées.
-const pool = createPool(databaseUrl);
+const pool = createPool(databaseUrl, (err) => logger.error({ event: "db.connection_lost", reason: err.message }, "connexion à la base perdue")); // 8.1b
 const boss = new PgBoss({ connectionString: databaseUrl, max: 4 });
 boss.on("error", (err) => logger.error({ event: "pgboss.error", err }, "erreur pg-boss")); // sinon : crash du processus
 

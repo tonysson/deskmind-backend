@@ -60,12 +60,18 @@ import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
 import { TicketTriager } from "./services/ticket-triager.js";
+import { OidcIdentityProvider } from "./clients/identity-provider.js";
+import { SessionCookie } from "./http/session-cookie.js";
+import { PgSessionRepository } from "./repositories/session-repository.js";
+import { PgUserRepository } from "./repositories/user-repository.js";
+import { LoginService } from "./services/login-service.js";
 
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
 const stopTracing = startTracing(process.env); // 5.10a : éteint si OTEL_EXPORTER_OTLP_ENDPOINT est absent
 // Fail fast : sans DATABASE_URL, le serveur refuse de démarrer (message clair tout de suite).
-const pool = createPool(databaseUrlFromEnv()); // UN pool PostgreSQL pour toute l'application
+// UN pool PostgreSQL pour toute l'application. 8.1b : une connexion perdue est notée, elle n'arrête plus le serveur.
+const pool = createPool(databaseUrlFromEnv(), (err) => logger.error({ event: "db.connection_lost", reason: err.message }, "connexion à la base perdue"));
 // 7.5a : chaque appel LLM va à DEUX endroits : la ligne llm.call dans les logs, et le compte du client en base.
 const llmCallLogger = new LlmCallLogger(logger);
 const aiCosts = new PgAiCostRepository(pool);
@@ -79,6 +85,25 @@ const { llm, streamer } = createLlm(process.env, {
 });
 
 const tokenVerifier = new JwtTokenVerifier(process.env.JWT_SECRET ?? "");
+// 8.2b : la connexion du front. Fail fast : une variable manquante arrête le démarrage, avec son nom.
+const required = (name: string): string => {
+  const value = process.env[name];
+  if (!value) throw new Error(`${name} manquante : ajoute-la dans le fichier .env`);
+  return value;
+};
+const sessionCookie = new SessionCookie(required("APP_URL"));
+const loginService = new LoginService(
+  new OidcIdentityProvider({
+    issuer: required("OIDC_ISSUER"),
+    clientId: required("OIDC_CLIENT_ID"),
+    clientSecret: required("OIDC_CLIENT_SECRET"),
+    callbackUrl: `${sessionCookie.origin}/api/auth/callback`,
+    afterLogoutUrl: sessionCookie.origin,
+  }),
+  new PgUserRepository(pool),
+  new PgSessionRepository(pool),
+  logger,
+);
 
 const ticketService = new TicketService(new InMemoryTicketRepository(seedTickets));
 const ticketSummaryService = new TicketSummaryService(ticketService, llm);
@@ -235,6 +260,9 @@ const server = createApp({
   rateLimiters: postgresRateLimiters(pool, rateLimitConfigFromEnv(process.env)),
   aiBudgetService: new AiBudgetService(aiBudgets, logger), // 7.5b
   aiUsageService: new AiUsageService(aiCosts, aiBudgets), // 7.6
+  login: { service: loginService, cookie: sessionCookie }, // 8.2b
+  isReady: () => pool.query("SELECT 1").then(() => true, () => false), // 8.1b : la base répond-elle ?
+  
 }).listen(
   port,
   () => {

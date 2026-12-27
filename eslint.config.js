@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 const httpOnly = ["express", "**/controllers/**", "**/routes/**", "**/middlewares/**", "**/app.js"];
 
 export default defineConfig(
-  { ignores: ["node_modules/**",".github/modernize/**"] },
+  { ignores: ["node_modules/**",".github/modernize/**","dist/**"] },
   js.configs.recommended,
   tseslint.configs.recommended,
   {

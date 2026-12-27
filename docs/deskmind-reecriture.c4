@@ -41,7 +41,7 @@ views {
   }
  
   dynamic view questionReecrite {
-    title 'Une question « client » avec réécriture (mesuré chez Teyi, 5.6c)'
+    title 'Une question « client » avec réécriture'
     description 'Carte masquée avant tout envoi ; 1er appel à froid : recherche 3,1 s (réécriture + embeddings), premier mot à 6,8 s.'
  
     client -> deskmind.front 'BONJOUR j ai ete debite 2 fois… carte 4111 1111 1111 1111 !!!'

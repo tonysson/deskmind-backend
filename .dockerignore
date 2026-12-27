@@ -1,0 +1,14 @@
+# 8.1a : ce que Docker n'a pas le droit de voir pendant la construction.
+# On interdit TOUT, puis on autorise le nécessaire : un nouveau fichier secret est donc exclu sans rien faire.
+*
+
+!package.json
+!package-lock.json
+!tsconfig.json
+!tsconfig.build.json
+!src
+!migrations
+!data
+data/*
+!data/crm
+!data/billing

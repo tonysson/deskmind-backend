@@ -65,7 +65,7 @@ views {
 
   dynamic view refusLocal {
     title 'Refus local : un CV avec coordonnées (5.5c)'
-    description 'Mesuré chez Teyi : refusé en quelques ms, AUCUN appel au LLM ni à OpenAI.'
+    description 'Mesuré: refusé en quelques ms, AUCUN appel au LLM ni à OpenAI.'
 
     kbAdmin -> deskmind.front.chunkExplorer 'admin-1 importe cv-camille-moreau.md'
     deskmind.worker.ingestionService -> importGuard 'check(cv-camille-moreau.md, texte)'
@@ -94,7 +94,7 @@ views {
 
   dynamic view signalement {
     title 'Lecture complète : un nom en annexe (5.5d)'
-    description 'Mesuré chez Teyi : guide des relances accepté (le nom est au 4 600e caractère), chunk #8 signalé, seul sur 10 ; 1 fenêtre, 3 381 + 86 tokens, 0,00038 $.'
+    description 'Mesuré : guide des relances accepté (le nom est au 4 600e caractère), chunk #8 signalé, seul sur 10 ; 1 fenêtre, 3 381 + 86 tokens, 0,00038 $.'
 
     deskmind.worker.ingestionService -> importGuard 'check(guide-relances-impayes.md)'
     importGuard -> detectPersonalData 'tout le texte : rien'
