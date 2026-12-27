@@ -16,6 +16,8 @@ import { appName } from "./config.js";
 import { seedTickets } from "./data/seed-tickets.js";
 import { createPool, databaseUrlFromEnv } from "./db/pool.js";
 import { OpenAiEmbeddingProvider } from "./embeddings/openai-embedding-provider.js";
+import { OidcIdentityProvider } from "./clients/identity-provider.js";
+import { SessionCookie } from "./http/session-cookie.js";
 import { PgBossIndexingQueue } from "./jobs/indexing-queue.js";
 import { createLlm } from "./llm/create-llm-provider.js";
 import { postgresRateLimiters, rateLimitConfigFromEnv } from "./middlewares/rate-limit.js";
@@ -35,6 +37,10 @@ import { PgFeedbackRepository } from "./repositories/feedback-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
 import { PgKnowledgeVersionRepository } from "./repositories/knowledge-version-repository.js";
+import { PgSessionRepository } from "./repositories/session-repository.js";
+import { PgTenantRepository } from "./repositories/tenant-repository.js";
+import { PgUserRepository } from "./repositories/user-repository.js";
+import { LoginService } from "./services/login-service.js";
 import { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import { SearchSandboxService } from "./services/search-sandbox-service.js";
@@ -60,11 +66,7 @@ import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
 import { TicketTriager } from "./services/ticket-triager.js";
-import { OidcIdentityProvider } from "./clients/identity-provider.js";
-import { SessionCookie } from "./http/session-cookie.js";
-import { PgSessionRepository } from "./repositories/session-repository.js";
-import { PgUserRepository } from "./repositories/user-repository.js";
-import { LoginService } from "./services/login-service.js";
+import { TenantOverviewService } from "./services/tenant-overview-service.js";
 
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
@@ -85,6 +87,7 @@ const { llm, streamer } = createLlm(process.env, {
 });
 
 const tokenVerifier = new JwtTokenVerifier(process.env.JWT_SECRET ?? "");
+
 // 8.2b : la connexion du front. Fail fast : une variable manquante arrête le démarrage, avec son nom.
 const required = (name: string): string => {
   const value = process.env[name];
@@ -219,7 +222,8 @@ const mcpTools = new ToolRegistry(
   { logger },
 );
 const effort = process.env.AGENT_EFFORT;
-const tenantName = (tenantId: string) => ({ factura: "Factura", stocky: "Stocky" })[tenantId] ?? tenantId;
+const tenants = new PgTenantRepository(pool); // 8.3a : remplace la liste écrite ici à la main
+const tenantName = (tenantId: string) => tenants.nameOf(tenantId);
 const agentService = new AgentService(llm, tools, {
   logger,
   streamer, // 4.5b : la réponse de l'agent s'écrit au fil de l'eau
@@ -261,8 +265,9 @@ const server = createApp({
   aiBudgetService: new AiBudgetService(aiBudgets, logger), // 7.5b
   aiUsageService: new AiUsageService(aiCosts, aiBudgets), // 7.6
   login: { service: loginService, cookie: sessionCookie }, // 8.2b
+  tenants, // 8.3a
+  tenantOverviewService: new TenantOverviewService(tenants), // 8.3b
   isReady: () => pool.query("SELECT 1").then(() => true, () => false), // 8.1b : la base répond-elle ?
-  
 }).listen(
   port,
   () => {

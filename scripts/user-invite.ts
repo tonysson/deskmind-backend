@@ -12,7 +12,21 @@ if (!parsed.success) {
   process.exit(1);
 }
 
+// Les refus de PostgreSQL, traduits. C'est la BASE qui vérifie (8.3a, 8.3b).
+const REFUSALS: Record<string, string> = {
+  "23503": `Le client « ${parsed.data.tenantId} » n'existe pas.`, // clé étrangère
+  "23514": "Le rôle « operator » va toujours avec le client « deskmind », et inversement.", // contrainte CHECK
+};
+
 const pool = createPool(databaseUrlFromEnv());
-await new PgUserRepository(pool).invite(parsed.data);
-await pool.end();
-console.log(`${parsed.data.email} peut se connecter : client « ${parsed.data.tenantId} », rôle « ${parsed.data.role} ».`);
+try {
+  await new PgUserRepository(pool).invite(parsed.data);
+  console.log(`${parsed.data.email} peut se connecter : client « ${parsed.data.tenantId} », rôle « ${parsed.data.role} ».`);
+} catch (err) {
+  const refusal = REFUSALS[(err as { code?: string }).code ?? ""];
+  if (!refusal) throw err;
+  console.error(`${refusal} Personne n'a été invité.`);
+  process.exitCode = 1;
+} finally {
+  await pool.end();
+}

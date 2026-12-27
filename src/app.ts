@@ -15,6 +15,7 @@ import { createKnowledgeDocumentController } from "./controllers/knowledge-docum
 import { createSearchSandboxController } from "./controllers/search-sandbox-controller.js";
 import { createMcpController } from "./controllers/mcp-controller.js";
 import { createMeController } from "./controllers/me-controller.js";
+import { createOperatorController } from "./controllers/operator-controller.js";
 import { createTicketController } from "./controllers/ticket-controller.js";
 import type { SessionCookie } from "./http/session-cookie.js";
 import { withBudget } from "./middlewares/ai-budget.js";
@@ -34,7 +35,9 @@ import { knowledgeRoutes } from "./routes/knowledge-routes.js";
 import { searchSandboxRoutes } from "./routes/search-sandbox-routes.js";
 import { mcpRoutes } from "./routes/mcp-routes.js";
 import { meRoutes } from "./routes/me-routes.js";
+import { operatorRoutes } from "./routes/operator-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
+import type { TenantRepository } from "./repositories/tenant-repository.js";
 import type { AgentService } from "./services/agent-service.js";
 import type { AiBudgetService } from "./services/ai-budget-service.js";
 import type { AiUsageService } from "./services/ai-usage-service.js";
@@ -46,9 +49,11 @@ import type { KnowledgeDocumentService } from "./services/knowledge-document-ser
 import type { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import type { LoginService } from "./services/login-service.js";
 import type { SearchSandboxService } from "./services/search-sandbox-service.js";
+import type { TenantOverviewService } from "./services/tenant-overview-service.js";
 import type { TicketService } from "./services/ticket-service.js";
 import type { TicketSummaryService } from "./services/ticket-summary-service.js";
 import type { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
+import { securityHeaders } from "./middlewares/security-headers.js";
 
 export interface AppDeps {
   ticketService: TicketService;
@@ -74,12 +79,15 @@ export interface AppDeps {
   searchSandboxService?: SearchSandboxService; // 5.4c-1
   mcpTools?: ToolRegistry; // 6.1b : les outils publiés en MCP. Absent = pas de route /mcp
   login?: { service: LoginService; cookie: SessionCookie }; // 8.2b : la connexion du front. Absent = seulement des jetons (tests)
+  tenants?: TenantRepository; // 8.3a : le nom affiché de chaque client. Absent = son identifiant (tests)
+  tenantOverviewService?: TenantOverviewService; // 8.3b : les chiffres de tous les clients (équipe DeskMind)
   isReady?: () => Promise<boolean>; // 8.1b : l'API peut-elle travailler ? Absent = toujours prête (tests)
 }
 
 export function createApp(deps: AppDeps) {
   const app = express();
   app.disable("x-powered-by");
+  app.use(securityHeaders()); // 8.4 : en premier, pour que même une erreur parte avec ces en-têtes
   // 8.1b : « peux-tu travailler ? ». Le répartiteur de charge n'envoie personne à une API qui répond 503.
   // Exprès AVANT requestContext : appelée toutes les quelques secondes, elle noierait les logs et les traces.
   app.get("/ready", async (_req, res) => {
@@ -117,7 +125,7 @@ export function createApp(deps: AppDeps) {
     login && { cookie: login.cookie, authenticate: (sessionToken) => login.service.authenticate(sessionToken) },
   );
   // 5.2a : l'utilisateur du jeton et ses droits (pour l'affichage du front).
-  app.use("/me", authenticated, meRoutes(createMeController()));
+  app.use("/me", authenticated, meRoutes(createMeController({ tenants: deps.tenants })));
   app.use(
     "/tickets",
     authenticated,
@@ -127,6 +135,10 @@ export function createApp(deps: AppDeps) {
   // 7.6 : ce que MON entreprise a dépensé en IA ce mois-ci (admin).
   if (deps.aiUsageService) {
     app.use("/ai-usage", authenticated, aiUsageRoutes(createAiUsageController({ aiUsageService: deps.aiUsageService })));
+  }
+  // 8.3b : ce que TOUS les clients ont dépensé (équipe DeskMind).
+  if (deps.tenantOverviewService) {
+    app.use("/operator", authenticated, operatorRoutes(createOperatorController({ tenantOverviewService: deps.tenantOverviewService })));
   }
   // 5.9c : relire ses conversations.
   if (deps.conversationService) {

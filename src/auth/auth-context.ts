@@ -1,6 +1,6 @@
 // Les rôles connus de l'application. Un tableau `as const` sert à la fois de type ET de liste à l'exécution
 // (pour valider un jeton ou un argument de script).
-export const ROLES = ["agent", "team_lead", "head_of_support", "admin"] as const;
+export const ROLES = ["agent", "team_lead", "head_of_support", "admin", "operator"] as const;
 export type Role = (typeof ROLES)[number];
 
 export function isRole(value: unknown): value is Role {

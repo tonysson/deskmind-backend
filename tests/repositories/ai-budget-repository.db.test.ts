@@ -11,12 +11,14 @@ describe.skipIf(!databaseUrl)("PgAiBudgetRepository (7.5b)", () => {
   let pool: pg.Pool;
   let budgets: PgAiBudgetRepository;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     pool = new pg.Pool({ connectionString: databaseUrl });
+    await pool.query("INSERT INTO tenants (id, name) VALUES ($1, $1)", [tenant]); // 8.3a : un budget exige un client
     budgets = new PgAiBudgetRepository(pool);
   });
   afterAll(async () => {
     for (const table of ["ai_costs", "ai_budgets", "ai_budget_alerts"]) await pool.query(`DELETE FROM ${table} WHERE tenant_id = $1`, [tenant]);
+    await pool.query("DELETE FROM tenants WHERE id = $1", [tenant]);
     await pool.end();
   });
 

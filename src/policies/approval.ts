@@ -31,6 +31,7 @@ const APPROVAL_RANK: Record<Role, number | null> = {
   team_lead: 2,
   head_of_support: 3,
   admin: null,
+  operator: null, // 8.3b : ne tranche rien chez les clients
 };
 
 const LEVEL_RANK: Record<ApprovalLevel, number> = { agent: 1, team_lead: 2, head_of_support: 3 };

@@ -57,7 +57,7 @@ export interface AgentServiceOptions {
   logger: Logger;
   limits?: AgentLimits;
   effort?: LlmEffort;
-  tenantName?: (tenantId: string) => string;
+  tenantName?: (tenantId: string) => string | Promise<string>;
   today?: () => string; // injectable pour les tests (et pour rejouer un scénario daté)
   // Facultatif : avec un streamer, chaque tour est appelé en flux et le texte part en text_delta.
   // Sans (scripts, évals), chaque tour est un complete() : même boucle, même résultat.
@@ -91,7 +91,7 @@ export class AgentService {
   // La boucle d'agent, racontée événement par événement (route SSE).
   async *stream({ message, ctx }: AgentRunInput, signal?: AbortSignal): AsyncGenerator<AgentEvent> {
     const today = this.options.today?.() ?? new Date().toISOString().slice(0, 10);
-    const system = agentSystem(today, this.options.tenantName?.(ctx.tenantId) ?? ctx.tenantId);
+       const system = agentSystem(today, (await this.options.tenantName?.(ctx.tenantId)) ?? ctx.tenantId);
     // Le message du client est masqué AVANT le 1er appel : ni le LLM, ni les arguments d'outils qu'il
     // proposera, ni la trace ne verront la carte ou le mot de passe.
     const { text: redacted, kinds: redactions } = redactSensitive(message);

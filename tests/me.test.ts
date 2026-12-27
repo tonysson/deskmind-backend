@@ -26,6 +26,7 @@ function buildApp() {
     agentService: unusedAgentService(),
     tokenVerifier: new JwtTokenVerifier(SECRET),
     logger: pino({ level: "silent" }),
+    tenants: { nameOf: async () => "Factura" }, // 8.3a
   });
 }
 
@@ -41,8 +42,9 @@ describe("GET /me", () => {
     expect(res.body).toEqual({
       userId: "admin-1",
       tenantId: "factura",
+      tenantName: "Factura",
       role: "admin",
-      permissions: { manageKnowledge: true, viewAiUsage: true },
+      permissions: { manageKnowledge: true, permissions: { manageKnowledge: true, viewAiUsage: true, viewTenants: false }, },
     });
   });
 

@@ -32,7 +32,7 @@ export interface DoubleChargeWorkflowDeps {
   llm: LlmProvider;
   logger: Logger;
   today: () => string;
-  tenantName: (tenantId: string) => string;
+  tenantName: (tenantId: string) => string | Promise<string>;
 }
 
 // 6.2b : le double prélèvement, étape par étape. L'ORDRE est écrit ici, le LLM ne le choisit pas.
@@ -86,7 +86,7 @@ export class DoubleChargeWorkflow {
   private async write(ticket: Ticket, ctx: ToolContext, facts: unknown): Promise<WrittenAnswer> {
     const response = await this.deps.llm.complete({
       operation: "workflow.double_charge",
-      system: doubleChargeAnswerSystem(this.deps.tenantName(ctx.tenantId)),
+      system: doubleChargeAnswerSystem(await this.deps.tenantName(ctx.tenantId)),
       messages: [{ role: "user", content: buildDoubleChargeAnswerMessage(ticket, facts) }],
       maxTokens: 2000,
       effort: "low",
