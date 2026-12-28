@@ -67,6 +67,8 @@ import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
 import { TicketTriager } from "./services/ticket-triager.js";
 import { TenantOverviewService } from "./services/tenant-overview-service.js";
+import { PgMemberRepository } from "./repositories/member-repository.js";
+import { MemberService } from "./services/member-service.js";
 
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
@@ -267,6 +269,7 @@ const server = createApp({
   login: { service: loginService, cookie: sessionCookie }, // 8.2b
   tenants, // 8.3a
   tenantOverviewService: new TenantOverviewService(tenants), // 8.3b
+    memberService: new MemberService(new PgMemberRepository(pool), logger), // 8.5g
   isReady: () => pool.query("SELECT 1").then(() => true, () => false), // 8.1b : la base répond-elle ?
 }).listen(
   port,
@@ -274,6 +277,10 @@ const server = createApp({
     logger.info({ port, llm: llm.name, retrieval: askRetriever.mode }, `${appName} démarré`);
   },
 );
+
+// 8.5d : le répartiteur de charge réutilise ses connexions pendant 60 s. Si Node les fermait avant (5 s par défaut), certaines
+// requêtes partiraient sur une connexion morte : des erreurs 502 au hasard. C'est donc à nous d'attendre plus longtemps que lui.
+server.keepAliveTimeout = 65_000;
 
 // Arrêt propre (Ctrl+C, ou un déploiement qui remplace le conteneur) : on finit les requêtes en cours, puis on rend les connexions.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

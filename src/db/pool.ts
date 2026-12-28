@@ -17,9 +17,16 @@ export function createPool(databaseUrl: string, onError: (err: Error) => void = 
   return pool;
 }
 
-// Lit DATABASE_URL et échoue tout de suite, avec un message clair, si elle manque.
+// L'adresse de la base. En dev : DATABASE_URL, dans le .env.
+// 8.5d : chez AWS, ECS lit le secret de la base champ par champ et nous donne PGHOST, PGUSER, PGPASSWORD… (les noms standard
+// de PostgreSQL). On en fait une adresse : le reste du code ne voit pas la différence.
 export function databaseUrlFromEnv(env: NodeJS.ProcessEnv = process.env): string {
-  const url = env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL manquante : ajoute-la dans le fichier .env");
-  return url;
+  if (env.DATABASE_URL) return env.DATABASE_URL;
+  const { PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGSSLMODE } = env;
+  if (!PGHOST || !PGUSER || !PGPASSWORD || !PGDATABASE) {
+    throw new Error("DATABASE_URL manquante : ajoute-la dans le fichier .env (ou donne PGHOST, PGUSER, PGPASSWORD et PGDATABASE)");
+  }
+  const encode = encodeURIComponent; // un « @ » ou un « / » dans le mot de passe casserait l'adresse
+  const sslmode = PGSSLMODE ? `?sslmode=${encode(PGSSLMODE)}` : "";
+  return `postgres://${encode(PGUSER)}:${encode(PGPASSWORD)}@${PGHOST}:${PGPORT ?? "5432"}/${encode(PGDATABASE)}${sslmode}`;
 }

@@ -28,6 +28,8 @@ COPY migrations ./migrations
 # Le CRM et la facturation de démonstration : l'API les lit au démarrage.
 COPY data/crm ./data/crm
 COPY data/billing ./data/billing
+# 8.5c : les certificats PUBLICS d'Amazon RDS. Ils servent à vérifier que la base est bien la nôtre. Ce n'est pas un secret.
+COPY certs ./certs
 
 # « node » est un utilisateur sans privilège, déjà présent dans l'image. Sans cette ligne, tout tournerait en root.
 USER node

@@ -8,6 +8,7 @@
 !tsconfig.build.json
 !src
 !migrations
+!certs
 !data
 data/*
 !data/crm
