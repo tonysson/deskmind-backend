@@ -24,7 +24,8 @@ export class RoutedAgentService {
 
   async *stream(input: AgentRunInput, signal?: AbortSignal): AsyncGenerator<AgentEvent> {
     const { ctx } = input;
-    if (ctx.ticketId) {
+    // 9.2c : le tri et le workflow ne lisent que le TEXTE du ticket. S'il y a des captures, ils pourraient rater l'essentiel : l'agent.
+    if (ctx.ticketId && !input.hasCaptures) {
       yield { type: "status", status: "thinking", turn: 1 }; // le tri prend ~0,6 s : l'écran réagit tout de suite
       const ticket = await this.deps.tickets.get(ctx.tenantId, ctx.ticketId);
       const route = await this.chooseRoute(ticket, ctx);

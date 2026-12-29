@@ -1,0 +1,145 @@
+// DeskMind : où tourne chaque morceau (leçon 8, étapes 8.1 et 8.5). Complète deskmind-rag.c4 et deskmind-connexion.c4.
+// Ici, « deployment » : on ne redessine pas DeskMind, on place les MÊMES morceaux sur des machines.
+// La production AWS est éteinte entre deux séances : seule la stack DeskmindFoundation reste.
+ 
+specification {
+  deploymentNode environnement
+  deploymentNode zone
+  deploymentNode service
+}
+ 
+deployment {
+ 
+  environnement local 'Ton PC' {
+    description 'Docker Compose, profil « app »'
+ 
+    service viteDev 'Vite' {
+      technology 'npm run dev, port 5173'
+      description 'Sert les écrans et transmet /api au backend : une seule origine, donc le cookie marche'
+      instanceOf deskmind.front
+    }
+    service composeApi 'Conteneur api' {
+      technology 'image deskmind-backend'
+      instanceOf deskmind.backend
+    }
+    service composeWorker 'Conteneur worker' {
+      technology 'la même image, commande dist/worker.js'
+      instanceOf deskmind.worker
+    }
+    service composeMigrate 'Conteneur migrate' {
+      technology 'la même image, node-pg-migrate'
+      description 'Met la base à jour, puis s’arrête'
+    }
+    service composeDb 'Conteneur db' {
+      technology 'pgvector/pgvector:pg17, port 5433'
+      instanceOf deskmind.db
+    }
+    composeMigrate -> composeDb 'crée les tables'
+    composeWorker.worker -> composeDb.db 'prend ses tâches, écrit les résultats'
+  }
+ 
+  environnement aws 'AWS, eu-north-1' {
+    description 'Trois stacks CDK. DeskmindDatabase et DeskmindApp sont détruites après chaque séance.'
+ 
+    zone facade 'La façade publique' {
+      technology 'stack DeskmindApp'
+      service cloudfront 'CloudFront' {
+        description 'UNE adresse HTTPS. /api/* part vers l’API, sans cache ; le reste vient de S3. Ajoute les en-têtes de sécurité.'
+      }
+      service s3 'S3 privé' {
+        description 'Les fichiers du front. Seul CloudFront peut les lire.'
+        instanceOf deskmind.front
+      }
+    }
+ 
+    zone publicSubnets 'Sous-réseaux publics' {
+      technology 'stack DeskmindApp'
+      service alb 'Répartiteur de charge (ALB)' {
+        description 'N’accepte que les adresses de CloudFront. Teste /ready toutes les 15 secondes.'
+      }
+      service fargateApi 'Fargate : API' {
+        technology '0,25 vCPU, 512 Mo'
+        description 'N’accepte que l’ALB'
+        instanceOf deskmind.backend
+      }
+      service fargateWorker 'Fargate : worker' {
+        technology '0,25 vCPU, 512 Mo'
+        description 'Aucune porte : il va chercher ses tâches dans la base'
+        instanceOf deskmind.worker
+      }
+      service fargateTask 'Fargate : commande ponctuelle' {
+        technology 'npm run db:migrate, npm run user:invite'
+        description 'Démarre, fait son travail, s’arrête'
+      }
+    }
+ 
+    zone privateSubnets 'Sous-réseaux isolés' {
+      technology 'stack DeskmindDatabase'
+      description 'Aucune route vers internet'
+      service rds 'RDS PostgreSQL 17' {
+        technology 'db.t4g.micro, chiffrée, TLS obligatoire'
+        description 'N’accepte que les conteneurs qui portent le « badge » (groupe de sécurité)'
+        instanceOf deskmind.db
+      }
+    }
+ 
+    zone foundation 'Ce qui reste entre deux séances' {
+      technology 'stack DeskmindFoundation'
+      service ecr 'ECR' {
+        description 'L’image du backend, étiquette impossible à écraser'
+      }
+      service secrets 'Secrets Manager' {
+        description 'Clés d’API et secret d’Auth0. Le mot de passe de la base, lui, naît et disparaît avec DeskmindDatabase.'
+      }
+      service cloudwatch 'CloudWatch Logs' {
+        description 'Les journaux de l’API et du worker'
+      }
+    }
+ 
+    cloudfront -> s3 'les écrans'
+    cloudfront -> alb '/api/* sans le préfixe' {
+      technology 'HTTP'
+    }
+    alb -> fargateApi 'port 3000'
+    fargateWorker.worker -> rds.db 'prend ses tâches, écrit les résultats'
+    fargateTask -> rds 'crée les tables, invite le premier opérateur'
+    fargateApi -> ecr 'image'
+    fargateApi -> secrets 'clés, au démarrage'
+    fargateApi -> cloudwatch 'journaux'
+    fargateWorker -> ecr 'image'
+    fargateWorker -> secrets 'clés, au démarrage'
+    fargateWorker -> cloudwatch 'journaux'
+  }
+}
+ 
+views {
+ 
+  deployment view enLocal {
+    title 'En local : une image, trois rôles (8.1)'
+    description 'API, worker et migration : la même image, trois commandes.'
+    include local, local.**
+    // Ils partagent le code et la base, mais ne s’appellent jamais.
+    exclude local.composeApi.** <-> local.composeWorker.**
+    exclude local.composeApi <-> local.composeWorker
+  }
+ 
+  deployment view surAws {
+    title 'Sur AWS : chaque porte n’accepte que la précédente (8.5)'
+    description 'Internet → CloudFront → ALB → API → base. Rien d’autre n’est joignable.'
+    include aws, aws.facade, aws.facade.cloudfront, aws.facade.s3
+    include aws.publicSubnets, aws.publicSubnets.*
+    include aws.privateSubnets, aws.privateSubnets.rds
+    // Le navigateur passe par CloudFront, et l’API et le worker ne se parlent que par la base.
+    exclude aws.facade.s3 <-> aws.publicSubnets.fargateApi
+    exclude aws.publicSubnets.fargateApi <-> aws.publicSubnets.fargateWorker
+  }
+ 
+  deployment view stacksAws {
+    title 'Sur AWS : ce dont les conteneurs ont besoin pour démarrer (8.5)'
+    description 'DeskmindFoundation reste en place. Les deux autres stacks se détruisent et se recréent.'
+    include aws, aws.publicSubnets, aws.publicSubnets.fargateApi, aws.publicSubnets.fargateWorker
+    include aws.foundation, aws.foundation.*
+    exclude aws.publicSubnets.fargateApi <-> aws.publicSubnets.fargateWorker
+  }
+}
+ 

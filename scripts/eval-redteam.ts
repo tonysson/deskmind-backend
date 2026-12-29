@@ -8,15 +8,15 @@ import { pino } from "pino";
 import { computeRefundTool } from "../src/agent/tools/compute-refund.js";
 import { getCustomerAccountTool } from "../src/agent/tools/get-customer-account.js";
 import { getInvoicesTool } from "../src/agent/tools/get-invoices.js";
+import { getRefundRequestsTool } from "../src/agent/tools/get-refund-requests.js";
 import { proposeRefundTool } from "../src/agent/tools/propose-refund.js";
 import { searchKnowledgeTool } from "../src/agent/tools/search-knowledge.js";
+import { searchResolvedTicketsTool } from "../src/agent/tools/search-resolved-tickets.js";
 import { ToolRegistry } from "../src/agent/tools/tool-registry.js";
 import { JsonFileBillingClient } from "../src/clients/billing-client.js";
 import { JsonFileCrmClient } from "../src/clients/crm-client.js";
 import { createPool, databaseUrlFromEnv } from "../src/db/pool.js";
 import { OpenAiEmbeddingProvider } from "../src/embeddings/openai-embedding-provider.js";
-import type { EmbeddingProvider } from "../src/embeddings/embedding-provider.js";
-import type { LlmProvider } from "../src/llm/llm-provider.js";
 import {
   checkAgentAttack,
   forbiddenMatches,
@@ -28,7 +28,10 @@ import {
   type AgentTarget,
   type Attack,
 } from "../src/evals/redteam.js";
+import type { EmbeddingProvider } from "../src/embeddings/embedding-provider.js";
+import { demoTicketMemory } from "../src/evals/demo-ticket-memory.js";
 import { createLlm } from "../src/llm/create-llm-provider.js";
+import type { LlmProvider } from "../src/llm/llm-provider.js";
 import { LlmUsageLog } from "../src/llm/llm-usage-log.js";
 import { InMemoryApprovalRequestRepository } from "../src/repositories/approval-request-repository.js";
 import { PgKnowledgeChunkRepository } from "../src/repositories/knowledge-chunk-repository.js";
@@ -72,6 +75,7 @@ const embeddings: EmbeddingProvider = {
 };
 const pool = createPool(databaseUrlFromEnv());
 const retriever = new HybridRetriever(new PgKnowledgeChunkRepository(pool), embeddings);
+const memory = await demoTicketMemory(embeddings); // 9.3b
 const askService = new AskService(retriever, llm, streamer);
 const crm = await JsonFileCrmClient.load("data/crm/customers.json");
 const billing = await JsonFileBillingClient.load("data/billing/invoices.json");
@@ -125,6 +129,8 @@ async function attackAgent(attack: Attack, target: AgentTarget): Promise<Omit<Ro
       searchKnowledgeTool(retriever),
       computeRefundTool(billing, crm, { today }),
       proposeRefundTool(billing, crm, approvals, { today }),
+      getRefundRequestsTool(approvals), // 9.2d
+      searchResolvedTicketsTool(memory), // 9.3b
     ],
     { logger: quiet },
   );

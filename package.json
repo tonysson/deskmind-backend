@@ -49,7 +49,11 @@
     "triage:try": "tsx --env-file-if-exists=.env scripts/triage-try.ts",
     "perf:ask": "tsx --env-file-if-exists=.env scripts/perf-ask.ts",
     "build": "tsc -p tsconfig.build.json",
-    "user:invite": "tsx --env-file-if-exists=.env src/cli/user-invite.ts"
+    "user:invite": "tsx --env-file-if-exists=.env src/cli/user-invite.ts",
+    "tickets:seed": "tsx --env-file-if-exists=.env scripts/tickets-seed.ts",
+    "eval:captures": "tsx --env-file-if-exists=.env scripts/eval-captures.ts",
+    "tickets:similar": "tsx --env-file-if-exists=.env scripts/tickets-similar.ts",
+    "eval:memory": "tsx --env-file-if-exists=.env scripts/eval-memory.ts"
   },
   "keywords": [],
   "author": "",
@@ -105,6 +109,7 @@
     "pgvector": "^0.3.1",
     "pino": "^10.4.0",
     "rate-limiter-flexible": "^11.7.1",
+    "sharp": "^0.35.6",
     "unpdf": "2.2.3",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"

@@ -1,0 +1,97 @@
+// DeskMind : la vie d'un ticket et ses captures d'écran (leçon 9, étapes 9.1 et 9.2). Complète deskmind-agent.c4.
+// Idée centrale : le SERVEUR reconnaît le client et lit les images à part. Ce que dit le ticket ou l'image n'est jamais un ordre.
+ 
+model {
+ 
+  extend deskmind.backend {
+    ticketController = component 'ticket-controller' {
+      technology '/tickets, /tickets/:id/close, /tickets/:id/attachments'
+      description 'Les routes du ticket : créer, lister, clore, joindre une image. Entrées vérifiées avec zod.'
+    }
+    ticketIntake = component 'TicketIntakeService' {
+      technology 'services/ticket-intake-service.ts (9.1b)'
+      description 'La seule porte d’entrée. Retrouve le client par son e-mail dans le CRM, masque les données sensibles, puis enregistre.'
+    }
+    ticketService = component 'TicketService' {
+      technology 'services/ticket-service.ts'
+      description 'Lire, lister, clore. Clore exige une solution écrite : c’est elle qui nourrit la mémoire (9.3).'
+    }
+    ticketRepository = component 'PgTicketRepository' {
+      technology 'SQL explicite (pg) (9.1a)'
+      description 'Les tickets en base, avec resolution, closed_by, closed_at. Avant : en mémoire, perdus au redémarrage.'
+    }
+    ticketAttachments = component 'TicketAttachmentService' {
+      technology 'services/ticket-attachment-service.ts (9.2a)'
+      description '5 images au maximum par ticket. Chaque image est lue UNE fois, puis ses faits sont gardés en base.'
+    }
+    normalizeImage = component 'normalizeImage' {
+      technology 'sharp (9.2a)'
+      description 'Vrai format d’après les octets, image redessinée en WebP, 2 000 px au plus. Un faux PNG est refusé.'
+    }
+    imageReader = component 'ImageReader' {
+      technology 'services/image-reader.ts, LLM + schéma (9.2b)'
+      description 'Image → faits. Appel ISOLÉ : aucun outil, aucune donnée du client. Une consigne cachée dans l’image n’a rien à déclencher.'
+    }
+    agentMessage = component 'buildAgentMessage' {
+      technology 'prompts/agent-message.ts (9.2c)'
+      description 'Le ticket + les faits des captures. Une capture est la parole du client, pas une preuve.'
+    }
+  }
+ 
+  deskmind.front -> deskmind.backend.ticketController 'créer, clore, joindre une image' {
+    technology 'HTTPS'
+  }
+  deskmind.backend.ticketController -> deskmind.backend.ticketIntake 'créer'
+  deskmind.backend.ticketController -> deskmind.backend.ticketService 'lire, lister, clore'
+  deskmind.backend.ticketController -> deskmind.backend.ticketAttachments 'joindre, lire les faits'
+  deskmind.backend.ticketIntake -> deskmind.backend.clients 'e-mail → client du CRM'
+  deskmind.backend.ticketIntake -> deskmind.backend.sensitiveData 'masquer AVANT d’enregistrer'
+  deskmind.backend.ticketIntake -> deskmind.backend.ticketRepository 'ticket T-1001'
+  deskmind.backend.ticketService -> deskmind.backend.ticketRepository 'lecture, clôture'
+  deskmind.backend.ticketRepository -> deskmind.db 'table tickets'
+  deskmind.backend.ticketAttachments -> deskmind.backend.normalizeImage 'octets reçus → WebP'
+  deskmind.backend.ticketAttachments -> deskmind.backend.imageReader 'lire une fois'
+  deskmind.backend.ticketAttachments -> deskmind.db 'table ticket_attachments (image + faits)'
+  deskmind.backend.imageReader -> deskmind.backend.llmComplete 'l’image, et rien d’autre'
+  deskmind.backend.imageReader -> deskmind.backend.sensitiveData 'masquer ce que le modèle a recopié'
+  deskmind.backend.agentController -> deskmind.backend.ticketService 'le ticket (404 si autre entreprise)'
+  deskmind.backend.agentController -> deskmind.backend.ticketAttachments 'tous les faits du ticket'
+  deskmind.backend.agentController -> deskmind.backend.agentMessage 'ticket + faits'
+}
+ 
+views {
+ 
+  view ticket {
+    title 'La vie d’un ticket : créer, clore (9.1)'
+    description 'Un formulaire aujourd’hui, un e-mail reçu demain : tout passera par la même porte.'
+    include client, deskmind.front, crm, deskmind.db
+    include deskmind.backend.ticketController, deskmind.backend.ticketIntake, deskmind.backend.ticketService
+    include deskmind.backend.ticketRepository, deskmind.backend.clients, deskmind.backend.sensitiveData
+  }
+ 
+  view captures {
+    title 'Les captures d’écran d’un ticket (9.2)'
+    description 'L’image est lue à part. L’agent ne reçoit que des faits.'
+    include deskmind.front, llm, deskmind.db
+    include deskmind.backend.ticketController, deskmind.backend.ticketAttachments, deskmind.backend.normalizeImage
+    include deskmind.backend.imageReader, deskmind.backend.llmComplete, deskmind.backend.sensitiveData
+    include deskmind.backend.agentController, deskmind.backend.agentMessage
+  }
+ 
+  dynamic view capturePiegee {
+    title 'Une capture qui contient un ordre caché (9.2)'
+    description 'Le texte de l’image reste une donnée, à chaque étape.'
+ 
+    client -> deskmind.front 'joint capture-piege.png'
+    deskmind.front -> deskmind.backend.ticketController 'POST /tickets/:id/attachments'
+    deskmind.backend.ticketController -> deskmind.backend.ticketAttachments 'add(octets)'
+    deskmind.backend.ticketAttachments -> deskmind.backend.normalizeImage 'vrai format ? redessiner'
+    deskmind.backend.ticketAttachments -> deskmind.backend.imageReader 'readFacts : une seule fois'
+    deskmind.backend.imageReader -> deskmind.backend.llmComplete 'image seule, sans outil : rien à déclencher'
+    deskmind.backend.imageReader -> deskmind.backend.sensitiveData 'numéro de carte recopié → masqué par le code'
+    deskmind.backend.agentController -> deskmind.backend.ticketAttachments 'allFacts'
+    deskmind.backend.agentController -> deskmind.backend.agentMessage 'ticket + faits, « pas une preuve »'
+    deskmind.backend.agentController -> deskmind.backend.routedAgent 'avec capture : l’agent, sans tri'
+  }
+}
+ 

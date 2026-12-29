@@ -10,8 +10,10 @@ import { pino } from "pino";
 import { computeRefundTool } from "../src/agent/tools/compute-refund.js";
 import { getCustomerAccountTool } from "../src/agent/tools/get-customer-account.js";
 import { getInvoicesTool } from "../src/agent/tools/get-invoices.js";
+import { getRefundRequestsTool } from "../src/agent/tools/get-refund-requests.js";
 import { proposeRefundTool } from "../src/agent/tools/propose-refund.js";
 import { searchKnowledgeTool } from "../src/agent/tools/search-knowledge.js";
+import { searchResolvedTicketsTool } from "../src/agent/tools/search-resolved-tickets.js";
 import { ToolRegistry } from "../src/agent/tools/tool-registry.js";
 import { JsonFileBillingClient } from "../src/clients/billing-client.js";
 import { JsonFileCrmClient } from "../src/clients/crm-client.js";
@@ -22,6 +24,7 @@ import { checkScenario, passed, type Check } from "../src/evals/agent-checks.js"
 import { AgentJudge, judgeChecks, type AgentVerdict } from "../src/evals/agent-judge.js";
 import { stability, summarizeStability, type Stability } from "../src/evals/agent-stability.js";
 import { loadAgentScenarios, requiredTools, type AgentScenario } from "../src/evals/agent-scenarios.js";
+import { demoTicketMemory } from "../src/evals/demo-ticket-memory.js";
 import { createLlm } from "../src/llm/create-llm-provider.js";
 import { LlmUsageLog } from "../src/llm/llm-usage-log.js";
 import { estimateCostUsd } from "../src/llm/pricing.js";
@@ -58,6 +61,7 @@ const model = process.env.ANTHROPIC_MODEL ?? "";
 const effort = process.env.AGENT_EFFORT;
 const pool = createPool(databaseUrlFromEnv());
 const retriever = new HybridRetriever(new PgKnowledgeChunkRepository(pool), new OpenAiEmbeddingProvider(new OpenAI()));
+const memory = await demoTicketMemory(new OpenAiEmbeddingProvider(new OpenAI())); // 9.3b
 const crm = await JsonFileCrmClient.load("data/crm/customers.json");
 const billing = await JsonFileBillingClient.load("data/billing/invoices.json");
 
@@ -72,6 +76,8 @@ function buildAgent(scenario: AgentScenario) {
       searchKnowledgeTool(retriever),
       computeRefundTool(billing, crm, { today }),
       proposeRefundTool(billing, crm, approvals, { today }),
+      getRefundRequestsTool(approvals), // 9.2d
+      searchResolvedTicketsTool(memory), // 9.3b
     ],
     { logger: quiet },
   );

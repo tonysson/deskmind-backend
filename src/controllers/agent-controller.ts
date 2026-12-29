@@ -5,12 +5,15 @@ import { LlmError } from "../llm/llm-error.js";
 import { authOf } from "../middlewares/authenticate.js";
 import type { Logger } from "../observability/logger.js";
 import { currentContext } from "../observability/request-context.js";
+import { buildAgentMessage } from "../prompts/agent-message.js";
 import type { AgentService } from "../services/agent-service.js";
+import type { TicketAttachmentService } from "../services/ticket-attachment-service.js";
 import type { TicketService } from "../services/ticket-service.js";
 
 export interface AgentControllerDeps {
   ticketService: TicketService;
   agentService: Pick<AgentService, "stream">; // 6.2c : l'agent, ou l'aiguillage qui l'enveloppe
+  ticketAttachmentService?: Pick<TicketAttachmentService, "allFacts">; // 9.2c
   logger: Logger;
 }
 
@@ -38,7 +41,9 @@ export function createAgentController(deps: AgentControllerDeps) {
 
       startSse(res);
       try {
-        for await (const event of deps.agentService.stream({ message: `${ticket.subject}\n\n${ticket.body}`, ctx }, abort.signal)) {
+        const captures = (await deps.ticketAttachmentService?.allFacts(auth, ticket.id)) ?? []; // 9.2c
+        const input = { message: buildAgentMessage(ticket, captures), hasCaptures: captures.length > 0, ctx };
+        for await (const event of deps.agentService.stream(input, abort.signal)) {
           sendSse(res, event);
         }
       } catch (error) {

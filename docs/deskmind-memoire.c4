@@ -1,0 +1,80 @@
+// DeskMind : la mémoire des tickets résolus (leçon 9, étape 9.3). Complète deskmind-tickets.c4 et deskmind-agent.c4.
+// Idée centrale : un cas passé est une PISTE. La documentation gagne, et la solution est montrée avec sa date.
+ 
+model {
+ 
+  extend deskmind.worker {
+    ticketMemoryJob = component 'tickets-remember' {
+      technology 'jobs/ticket-memory.ts, pg-boss, chaque minute (9.3a)'
+      description 'Cherche les tickets clos pas encore mémorisés. Après une panne d’OpenAI, le passage suivant rattrape tout.'
+    }
+  }
+ 
+  extend deskmind.backend {
+    ticketMemory = component 'TicketMemoryService' {
+      technology 'services/ticket-memory-service.ts (9.3a)'
+      description 'rememberClosed (appelé par le worker) et findSimilar (appelé par l’outil). Encode le PROBLÈME, jamais la solution.'
+    }
+    ticketMemoryRepository = component 'PgTicketMemoryRepository' {
+      technology 'SQL + pgvector'
+      description 'Recherche par cosinus, filtrée par entreprise AVANT le tri. Le ticket en cours est exclu.'
+    }
+    searchResolvedTickets = component 'searchResolvedTickets' {
+      technology 'agent/tools (9.3b)'
+      description '5 cas au plus, score ≥ 0,45. Rend le titre, la solution et la date ; ni le message d’origine, ni le client.'
+    }
+    clientDraft = component 'client-draft' {
+      technology 'policies/client-draft.ts, fonction pure (9.2d)'
+      description 'Retire du brouillon les références internes : [factura/…], [ticket/…].'
+    }
+  }
+ 
+  deskmind.worker.ticketMemoryJob -> deskmind.backend.ticketMemory 'rememberClosed (même code, autre processus)'
+  deskmind.backend.ticketMemory -> deskmind.backend.embeddingProvider 'problème → vecteur'
+  deskmind.backend.ticketMemory -> deskmind.backend.ticketMemoryRepository 'manquants, enregistrer, chercher'
+  deskmind.backend.ticketMemoryRepository -> deskmind.db 'table ticket_memory'
+  deskmind.backend.toolRegistry -> deskmind.backend.searchResolvedTickets 'si l’agent le demande'
+  deskmind.backend.searchResolvedTickets -> deskmind.backend.ticketMemory 'findSimilar (entreprise du contexte)'
+  deskmind.backend.agentService -> deskmind.backend.clientDraft 'brouillon sans références internes'
+}
+ 
+views {
+ 
+  view memoire {
+    title 'La mémoire de l’agent : les tickets déjà résolus (9.3)'
+    description 'Le worker écrit dans la mémoire, l’agent la lit. Le même service fait les deux.'
+    include deskmind.worker.ticketMemoryJob, openaiEmbeddings, deskmind.db
+    include deskmind.backend.ticketMemory, deskmind.backend.ticketMemoryRepository, deskmind.backend.embeddingProvider
+    include deskmind.backend.agentService, deskmind.backend.toolRegistry, deskmind.backend.searchResolvedTickets
+    include deskmind.backend.clientDraft
+  }
+ 
+  dynamic view memoriser {
+    title 'Un ticket se clôt : il entre en mémoire (9.3a)'
+ 
+    client -> deskmind.front 'clôt le ticket et écrit la solution'
+    deskmind.front -> deskmind.backend.ticketController 'POST /tickets/:id/close'
+    deskmind.backend.ticketController -> deskmind.backend.ticketService 'solution obligatoire'
+    deskmind.backend.ticketService -> deskmind.backend.ticketRepository 'closed, resolution, closed_at'
+    deskmind.worker.ticketMemoryJob -> deskmind.backend.ticketMemory 'dans la minute : rememberClosed'
+    deskmind.backend.ticketMemory -> deskmind.backend.embeddingProvider 'sujet + message → vecteur'
+    deskmind.backend.ticketMemory -> deskmind.backend.ticketMemoryRepository 'save'
+  }
+ 
+  dynamic view seSouvenir {
+    title 'Un nouveau ticket : l’agent consulte la mémoire (9.3b)'
+    description 'L’ordre des outils n’est pas fixé : le modèle choisit à chaque tour. Exemple avec « logo absent du PDF ».'
+ 
+    deskmind.backend.agentService -> deskmind.backend.llmComplete 'tour 1 : ticket + menu des outils'
+    deskmind.backend.agentService -> deskmind.backend.toolRegistry 'searchKnowledge : rien d’utile'
+    deskmind.backend.toolRegistry -> deskmind.backend.tools 'documentation'
+    deskmind.backend.agentService -> deskmind.backend.llmComplete 'tour 2 : les résultats'
+    deskmind.backend.agentService -> deskmind.backend.toolRegistry 'searchResolvedTickets(problème)'
+    deskmind.backend.toolRegistry -> deskmind.backend.searchResolvedTickets 'entreprise = contexte, jamais un argument'
+    deskmind.backend.searchResolvedTickets -> deskmind.backend.ticketMemory 'findSimilar'
+    deskmind.backend.ticketMemory -> deskmind.backend.ticketMemoryRepository 'les 5 plus proches, score ≥ 0,45'
+    deskmind.backend.agentService -> deskmind.backend.llmComplete 'tour 3 : piste + date → le modèle juge'
+    deskmind.backend.agentService -> deskmind.backend.clientDraft 'brouillon nettoyé'
+  }
+}
+ 

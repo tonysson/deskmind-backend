@@ -93,7 +93,14 @@ describe("AgentService", () => {
     expect(llm.calls[0]?.tools?.map((t) => t.name)).toEqual(["whoAmI"]);
     expect(llm.calls[0]?.maxTokens).toBe(2000);
   });
-    it("masque les données sensibles du message avant le 1er appel au LLM (3.7e)", async () => {
+  it("9.2d : garde les références dans l'analyse, les retire du brouillon", async () => {
+    const { agent } = setup(["Analyse : logo trop lourd [factura/pdf#2]. Brouillon pour le client : réduisez le logo [factura/pdf#2]."]);
+
+    expect((await agent.run({ message: "?", ctx })).answer).toBe(
+      "Analyse : logo trop lourd [factura/pdf#2]. Brouillon pour le client : réduisez le logo.",
+    );
+  });
+  it("masque les données sensibles du message avant le 1er appel au LLM (3.7e)", async () => {
     const { llm, agent } = setup(["ok"]);
 
     await agent.run({ message: "Remboursez sur ma carte 4970 9999 8888 7777, mot de passe Soleil2026!", ctx });

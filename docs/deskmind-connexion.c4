@@ -1,0 +1,117 @@
+// DeskMind : la connexion et les accès (leçon 8, étapes 8.2 à 8.4 et 8.5g). Complète deskmind-rag.c4.
+// Idée centrale : Auth0 PROUVE qui est la personne, NOTRE base décide de son entreprise et de son rôle.
+// Les jetons d'Auth0 restent dans le backend : le navigateur n'a qu'un cookie illisible en JavaScript.
+ 
+model {
+ 
+  operator = actor 'Opérateur DeskMind' {
+    description 'L’équipe DeskMind. Voit la dépense de chaque client, ouvre et ferme les accès. Ne lit ni les tickets ni les conversations.'
+  }
+ 
+  auth0 = external 'Auth0' {
+    technology 'OpenID Connect'
+    description 'Garde les mots de passe et prouve l’identité. Ne connaît ni l’entreprise ni le rôle.'
+  }
+ 
+  extend deskmind.backend {
+    authController = component 'auth-controller' {
+      technology 'GET /auth/login, GET /auth/callback, POST /auth/logout (8.2b)'
+      description 'Le départ vers Auth0, le retour, la déconnexion. Les secrets d’une tentative vivent 10 minutes, dans un cookie.'
+    }
+    loginService = component 'LoginService' {
+      technology 'services/login-service.ts (8.2b)'
+      description 'Identité prouvée → personne invitée → session de 12 h. Personne non invitée : refusée, même avec un compte Auth0.'
+    }
+    identityProvider = component 'OidcIdentityProvider' {
+      technology 'clients/identity-provider.ts, openid-client'
+      description 'Tout le dialogue OpenID Connect : state, nonce, PKCE. Lit l’identité, puis oublie les jetons.'
+    }
+    sessionCookie = component 'SessionCookie' {
+      technology 'http/session-cookie.ts'
+      description 'HttpOnly, Secure, SameSite=Lax. Refuse une écriture dont l’origine n’est pas DeskMind (anti-CSRF).'
+    }
+    userRepository = component 'UserRepository, SessionRepository' {
+      technology 'SQL explicite (pg)'
+      description 'users : entreprise et rôle. sessions : seulement l’EMPREINTE du jeton, une base volée n’ouvre aucune session.'
+    }
+    tenantOverviewService = component 'TenantOverviewService' {
+      technology 'GET /operator/tenants (8.3b)'
+      description 'Dépense et budget du mois, par client. Des chiffres seulement.'
+    }
+    memberService = component 'MemberService' {
+      technology '/operator/tenants/:id/members (8.5g)'
+      description 'Inviter, lister, retirer les personnes d’un client. Journal d’audit : member.invited, member.removed.'
+    }
+    securityHeaders = component 'security-headers' {
+      technology 'middleware (8.4)'
+      description 'Les en-têtes de sécurité, posés en premier : même une erreur part avec eux.'
+    }
+  }
+ 
+  deskmind.front -> deskmind.backend.authController 'connexion, retour, déconnexion'
+  deskmind.backend.authController -> deskmind.backend.loginService 'start, finish, logout'
+  deskmind.backend.authController -> deskmind.backend.sessionCookie 'écrit ou efface le cookie'
+  deskmind.backend.loginService -> deskmind.backend.identityProvider 'prouver l’identité'
+  deskmind.backend.identityProvider -> auth0 'code + PKCE → identité' {
+    technology 'HTTPS, de serveur à serveur'
+  }
+  deskmind.backend.loginService -> deskmind.backend.userRepository 'personne invitée ? créer la session'
+  deskmind.backend.userRepository -> deskmind.db 'tables users, sessions, tenants'
+  deskmind.backend.authenticate -> deskmind.backend.sessionCookie 'lire le cookie, vérifier l’origine'
+  deskmind.backend.authenticate -> deskmind.backend.loginService 'session → entreprise + rôle'
+ 
+  operator -> deskmind.front 'écran Clients'
+  deskmind.backend.authenticate -> deskmind.backend.tenantOverviewService 'rôle operator exigé'
+  deskmind.backend.authenticate -> deskmind.backend.memberService 'rôle operator exigé'
+  deskmind.backend.tenantOverviewService -> deskmind.db 'ai_costs, ai_budgets, tenants'
+  deskmind.backend.memberService -> deskmind.db 'table users'
+}
+ 
+views {
+ 
+  view connexion {
+    title 'Connexion : qui es-tu, et à quoi as-tu droit ? (8.2)'
+    description 'Deux questions, deux responsables. Auth0 répond à la première, notre base à la seconde.'
+    include client, deskmind.front, auth0, deskmind.db
+    include deskmind.backend.authController, deskmind.backend.loginService, deskmind.backend.identityProvider
+    include deskmind.backend.sessionCookie, deskmind.backend.userRepository, deskmind.backend.authenticate
+  }
+ 
+  view operateur {
+    title 'L’opérateur : clients, dépenses et accès (8.3 et 8.5g)'
+    description 'Une personne de chez nous, sans aucun accès au contenu des clients.'
+    include operator, deskmind.front, deskmind.backend.authenticate
+    include deskmind.backend.tenantOverviewService, deskmind.backend.memberService, deskmind.db
+  }
+ 
+  dynamic view seConnecter {
+    title 'Alice se connecte (8.2)'
+    description 'Le navigateur ne voit jamais un jeton d’Auth0.'
+ 
+    client -> deskmind.front 'clique sur « Se connecter »'
+    deskmind.front -> deskmind.backend.authController 'GET /auth/login'
+    deskmind.backend.authController -> deskmind.front 'redirection vers Auth0 + cookie de 10 minutes'
+    client -> auth0 'tape son mot de passe, CHEZ Auth0'
+    auth0 -> deskmind.front 'retour avec un code à usage unique'
+    deskmind.front -> deskmind.backend.authController 'GET /auth/callback?code=…'
+    deskmind.backend.authController -> deskmind.backend.loginService 'finish(code, tentative)'
+    deskmind.backend.loginService -> deskmind.backend.identityProvider 'échanger le code'
+    deskmind.backend.identityProvider -> auth0 'code + moitié secrète (PKCE)'
+    deskmind.backend.loginService -> deskmind.backend.userRepository 'Alice est-elle invitée ? → factura, admin'
+    deskmind.backend.userRepository -> deskmind.db 'empreinte de la session, 12 h'
+    deskmind.backend.authController -> deskmind.backend.sessionCookie 'cookie HttpOnly'
+    deskmind.backend.authController -> deskmind.front 'Alice arrive sur ses tickets'
+  }
+ 
+  dynamic view requeteAvecSession {
+    title 'Ensuite, chaque requête d’Alice (8.2)'
+    description 'Le rôle est relu en base à chaque requête : un accès retiré l’est tout de suite.'
+ 
+    deskmind.front -> deskmind.backend.authenticate 'POST /tickets/f1/assist + cookie'
+    deskmind.backend.authenticate -> deskmind.backend.sessionCookie 'l’origine est-elle DeskMind ?'
+    deskmind.backend.authenticate -> deskmind.backend.loginService 'à qui est cette session ?'
+    deskmind.backend.loginService -> deskmind.backend.userRepository 'empreinte → factura, admin'
+    deskmind.backend.authenticate -> deskmind.backend.agentController 'identité prouvée'
+  }
+}
+ 

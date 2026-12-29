@@ -11,6 +11,7 @@ export function ticketRoutes(
   const router = Router();
   router.get("/", controller.list);
   router.get("/:id", controller.get);
+  router.post("/:id/close", controller.close); // 9.1c : aucun appel à l'IA, donc pas de limite
   // Les lectures ne coûtent rien : pas de limite. Chaque appel LLM, lui, consomme des points.
   router.post("/:id/summary", limit(1), controller.summary);
   router.post("/:id/summary/stream", limit(1), controller.summaryStream);

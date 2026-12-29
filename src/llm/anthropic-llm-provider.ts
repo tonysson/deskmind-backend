@@ -50,6 +50,8 @@ function toApiBlock(block: LlmContentBlock): Anthropic.ContentBlockParam[] {
     case "text":
       // 5.7d : le point de cache. L'API met en cache tout ce qui précède, ce bloc compris (5 minutes par défaut).
       return [{ type: "text", text: block.text, ...(block.cache ? { cache_control: { type: "ephemeral" as const } } : {}) }];
+    case "image": // 9.2b
+      return [{ type: "image", source: { type: "base64", media_type: block.mediaType, data: block.base64 } }];
     case "tool_use":
       return [{ type: "tool_use", id: block.id, name: block.name, input: block.input }];
     case "tool_result":

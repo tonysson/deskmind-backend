@@ -44,6 +44,8 @@ export interface ApprovalRequestRepository {
   findById(tenantId: string, id: string): Promise<ApprovalRequest | null>;
   // 5.2d-2 : remplace list() — une liste peut être longue, on la lit par pages.
   listPage(tenantId: string, query: ApprovalPageQuery): Promise<ApprovalPage>;
+  // 9.2d : les dernières demandes d'UN client, tous statuts et tous tickets confondus (l'outil getRefundRequests).
+  listForCustomer(tenantId: string, customerId: string, limit: number): Promise<ApprovalRequest[]>;
   // Combien de demandes EN ATTENTE cet utilisateur peut trancher (le badge de l'onglet), sur tout le tenant.
   countDecidable(tenantId: string, scope: ApprovalScope): Promise<number>;
   // null → introuvable OU déjà tranchée. La mise à jour est atomique : deux valideurs en même temps, un seul gagne.
@@ -191,6 +193,14 @@ export class PgApprovalRequestRepository implements ApprovalRequestRepository {
     };
   }
 
+  async listForCustomer(tenantId: string, customerId: string, limit: number): Promise<ApprovalRequest[]> {
+    const { rows } = await this.db.query<ApprovalRow>(
+      "SELECT * FROM approval_requests WHERE tenant_id = $1 AND customer_id = $2 ORDER BY requested_at DESC, id DESC LIMIT $3",
+      [tenantId, customerId, limit],
+    );
+    return rows.map(toRequest);
+  }
+
   async countDecidable(tenantId: string, scope: ApprovalScope): Promise<number> {
     // La traduction SQL de canApprove, à partir des DONNÉES calculées par la policy (approvalScope).
     const { rows } = await this.db.query<{ count: number }>(
@@ -291,6 +301,10 @@ export class InMemoryApprovalRequestRepository implements ApprovalRequestReposit
       total: matching.length,
       offset: first ? matching.indexOf(first) : 0,
     };
+  }
+
+  async listForCustomer(tenantId: string, customerId: string, limit: number) {
+    return this.saved.filter((r) => r.tenantId === tenantId && r.customerId === customerId).reverse().slice(0, limit);
   }
 
   async countDecidable(tenantId: string, scope: ApprovalScope) {

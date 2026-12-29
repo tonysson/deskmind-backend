@@ -20,6 +20,9 @@ const listQuery = z.object({
   after: z.string().max(500).optional(),
 });
 
+// 9.1c : au moins une vraie phrase. « ok » ou « fait » n'apprendrait rien à l'agent.
+const closeBody = z.strictObject({ resolution: z.string().trim().min(20).max(2_000) });
+
 export function createTicketController(deps: TicketControllerDeps) {
   return {
     list: async (req: Request, res: Response) => {
@@ -30,6 +33,12 @@ export function createTicketController(deps: TicketControllerDeps) {
     },
     get: async (req: Request<{ id: string }>, res: Response) => {
       res.json(await deps.ticketService.get(authOf(res).tenantId, req.params.id));
+    },
+    // 9.1c
+    close: async (req: Request<{ id: string }>, res: Response) => {
+      const parsed = closeBody.safeParse(req.body);
+      if (!parsed.success) throw new ValidationError("La solution doit faire entre 20 et 2 000 caractères");
+      res.json(await deps.ticketService.close(authOf(res), req.params.id, parsed.data.resolution));
     },
     summary: async (req: Request<{ id: string }>, res: Response) => {
       res.json(await deps.ticketSummaryService.summarize(authOf(res).tenantId, req.params.id));

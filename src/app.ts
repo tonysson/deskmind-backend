@@ -17,6 +17,8 @@ import { createMcpController } from "./controllers/mcp-controller.js";
 import { createMeController } from "./controllers/me-controller.js";
 import { createMemberController } from "./controllers/member-controller.js";
 import { createOperatorController } from "./controllers/operator-controller.js";
+import { createTicketAttachmentController } from "./controllers/ticket-attachment-controller.js";
+import { createTicketIntakeController } from "./controllers/ticket-intake-controller.js";
 import { createTicketController } from "./controllers/ticket-controller.js";
 import type { SessionCookie } from "./http/session-cookie.js";
 import { withBudget } from "./middlewares/ai-budget.js";
@@ -39,6 +41,8 @@ import { mcpRoutes } from "./routes/mcp-routes.js";
 import { meRoutes } from "./routes/me-routes.js";
 import { memberRoutes } from "./routes/member-routes.js";
 import { operatorRoutes } from "./routes/operator-routes.js";
+import { ticketAttachmentRoutes } from "./routes/ticket-attachment-routes.js";
+import { ticketIntakeRoutes } from "./routes/ticket-intake-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { TenantRepository } from "./repositories/tenant-repository.js";
 import type { AgentService } from "./services/agent-service.js";
@@ -54,6 +58,8 @@ import type { LoginService } from "./services/login-service.js";
 import type { MemberService } from "./services/member-service.js";
 import type { SearchSandboxService } from "./services/search-sandbox-service.js";
 import type { TenantOverviewService } from "./services/tenant-overview-service.js";
+import type { TicketAttachmentService } from "./services/ticket-attachment-service.js";
+import type { TicketIntakeService } from "./services/ticket-intake-service.js";
 import type { TicketService } from "./services/ticket-service.js";
 import type { TicketSummaryService } from "./services/ticket-summary-service.js";
 import type { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
@@ -85,6 +91,8 @@ export interface AppDeps {
   tenants?: TenantRepository; // 8.3a : le nom affiché de chaque client. Absent = son identifiant (tests)
   tenantOverviewService?: TenantOverviewService; // 8.3b : les chiffres de tous les clients (équipe DeskMind)
   memberService?: MemberService; // 8.5g : les personnes de chaque client (équipe DeskMind)
+  ticketIntakeService?: TicketIntakeService; // 9.1b : créer un ticket
+  ticketAttachmentService?: TicketAttachmentService; // 9.2a : les images des tickets
   isReady?: () => Promise<boolean>; // 8.1b : l'API peut-elle travailler ? Absent = toujours prête (tests)
 }
 
@@ -135,6 +143,15 @@ export function createApp(deps: AppDeps) {
     authenticated,
     ticketRoutes(createTicketController(deps), createAgentController(deps), limit),
   );
+  // 9.1b : la porte d'entrée des tickets.
+  if (deps.ticketIntakeService) {
+    app.use("/tickets", authenticated, ticketIntakeRoutes(createTicketIntakeController({ ticketIntakeService: deps.ticketIntakeService })));
+  }
+  // 9.2a : les images d'un ticket. rateLimit, pas limit : aucun appel à l'IA, donc le budget d'IA (7.5b) ne doit pas bloquer.
+  if (deps.ticketAttachmentService) {
+    const ticketAttachmentService = deps.ticketAttachmentService;
+    app.use("/tickets", authenticated, ticketAttachmentRoutes(createTicketAttachmentController({ ticketAttachmentService }), rateLimit,limit));
+  }
   app.use("/ask", authenticated, askRoutes(createAskController(deps), limit));
   // 7.6 : ce que MON entreprise a dépensé en IA ce mois-ci (admin).
   if (deps.aiUsageService) {

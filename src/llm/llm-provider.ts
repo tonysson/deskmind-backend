@@ -6,6 +6,7 @@ export type LlmRole = "user" | "assistant";
 export type LlmContentBlock =
   // 5.7d : cache = « tout le prompt JUSQU'À ce bloc compris » peut être mis en cache par le fournisseur (prompt caching).
   | { type: "text"; text: string; cache?: boolean }
+  | { type: "image"; mediaType: "image/webp"; base64: string } // 9.2b : une image, envoyée avec le message
   | { type: "tool_use"; id: string; name: string; input: unknown } // le modèle demande un outil
   | { type: "tool_result"; toolUseId: string; content: string; isError?: boolean } // notre code répond
   // La réflexion du modèle (Claude « pense » avant de répondre). Contenu OPAQUE, propre au fournisseur :

@@ -66,6 +66,13 @@ describe("RoutedAgentService", () => {
     expect(approvals.saved).toEqual([]);
   });
 
+  it("9.2c : avec des captures, l'agent répond directement, sans tri", async () => {
+    const { service, input, llm } = await setup(["Réponse de l'agent"]);
+
+    expect((await collect(service.stream({ ...input, hasCaptures: true }))).at(-1)).toMatchObject({ type: "done", answer: "Réponse de l'agent" });
+    expect(llm.calls.map((c) => c.operation)).toEqual(["agent.turn"]);
+  });
+
   it("le tri s'est trompé : le workflow se retire, l'agent répond", async () => {
     const { service, input, approvals } = await setup([DOUBLE_CHARGE, "Réponse de l'agent"], "CUS-0017"); // aucun doublon
 

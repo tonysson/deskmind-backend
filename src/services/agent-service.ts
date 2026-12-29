@@ -7,6 +7,7 @@ import { type OutputFlag, guardOutput } from "../policies/output-policy.js";
 import { PROMPT_INPUT_LIMITS, clipForPrompt } from "../policies/prompt-limits.js";
 import { redactSensitive } from "../policies/sensitive-data.js";
 import { agentSystem } from "../prompts/agent.js";
+import { removeDraftReferences } from "../policies/client-draft.js";
 
 export interface AgentLimits {
   maxTurns: number; // nombre maximum d'appels au LLM pour UN ticket
@@ -51,6 +52,7 @@ export type AgentEvent =
 export interface AgentRunInput {
   message: string; // le message du client
   ctx: ToolContext; // qui agit, sur quel ticket, pour quel client : fixé par le serveur
+  hasCaptures?: boolean; // 9.2c : le message contient ce qui a été lu dans des captures d'écran
 }
 
 export interface AgentServiceOptions {
@@ -106,7 +108,7 @@ export class AgentService {
     const finish = (stopReason: AgentStopReason, rawAnswer: string | null): AgentEvent => {
       // Le brouillon client sera copié dans un e-mail : on contrôle la réponse comme celle de /ask.
       const guarded = rawAnswer === null ? null : guardOutput(rawAnswer, ctx.tenantId);
-      const answer = guarded?.text ?? null;
+      const answer = guarded ? removeDraftReferences(guarded.text) : null; // 9.2d
       const outputFlags = guarded?.flags ?? [];
       // Le résumé du run : ni le message ni la réponse (données client), seulement de quoi surveiller.
       this.options.logger.info(

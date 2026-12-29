@@ -16,7 +16,7 @@ export function getInvoicesTool(billing: BillingClient) {
   return defineTool({
     name: "getInvoices",
     description:
-      "Liste les factures du client du ticket en cours, les plus récentes d'abord : numéro, date, période, plan, montants HT/TVA/TTC en CENTIMES, statut (paid ou failed), type de moyen de paiement. À utiliser pour une question de prélèvement, de montant, de double facturation ou de remboursement. Ne calcule rien : il renvoie les factures telles quelles.",
+      "Liste les factures d'abonnement que NOUS avons envoyées au client du ticket en cours (pas celles qu'il émet pour ses propres clients : elles sont invisibles ici), les plus récentes d'abord : numéro, date, période, plan, montants HT/TVA/TTC en CENTIMES, statut (paid ou failed), type de moyen de paiement. À utiliser pour une question de prélèvement, de montant, de double facturation ou de remboursement. Ne calcule rien : il renvoie les factures telles quelles.",
     args,
     async execute(input, ctx) {
       if (!ctx.customerId) throw new ToolError("no_customer_on_ticket");

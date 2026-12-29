@@ -6,6 +6,7 @@ import { createPool, databaseUrlFromEnv } from "./db/pool.js";
 import { OpenAiEmbeddingProvider } from "./embeddings/openai-embedding-provider.js";
 import { parseRetentionDays, startConversationCleanup } from "./jobs/conversation-cleanup.js";
 import { startIndexingWorker } from "./jobs/indexing-queue.js";
+import { startTicketMemory } from "./jobs/ticket-memory.js";
 import { ChunkContextualizer } from "./knowledge/chunk-contextualizer.js";
 import { DocumentClassifier } from "./knowledge/document-classifier.js";
 import { ImportGuard } from "./knowledge/import-guard.js";
@@ -18,7 +19,9 @@ import { PgAiCostRepository } from "./repositories/ai-cost-repository.js";
 import { PgConversationRepository } from "./repositories/conversation-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
+import { PgTicketMemoryRepository } from "./repositories/ticket-memory-repository.js";
 import { KnowledgeIngestionService } from "./services/knowledge-ingestion-service.js";
+import { TicketMemoryService } from "./services/ticket-memory-service.js";
 
 const logger = createLogger(process.env);
 const databaseUrl = databaseUrlFromEnv();
@@ -62,6 +65,7 @@ await startConversationCleanup(boss, new PgConversationRepository(pool), logger,
   retentionDays,
   cron: process.env.CONVERSATION_CLEANUP_CRON,
 });
+await startTicketMemory(boss, new TicketMemoryService(new PgTicketMemoryRepository(pool), new OpenAiEmbeddingProvider(openai)), logger); // 9.3a
 logger.info({ concurrency, retentionDays }, "worker démarré");
 
 // Arrêt propre (Ctrl+C, ou un déploiement qui remplace le conteneur) :

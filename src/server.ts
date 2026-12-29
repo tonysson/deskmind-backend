@@ -13,7 +13,6 @@ import { JwtTokenVerifier } from "./auth/jwt.js";
 import { JsonFileBillingClient } from "./clients/billing-client.js";
 import { JsonFileCrmClient } from "./clients/crm-client.js";
 import { appName } from "./config.js";
-import { seedTickets } from "./data/seed-tickets.js";
 import { createPool, databaseUrlFromEnv } from "./db/pool.js";
 import { OpenAiEmbeddingProvider } from "./embeddings/openai-embedding-provider.js";
 import { OidcIdentityProvider } from "./clients/identity-provider.js";
@@ -37,6 +36,7 @@ import { PgFeedbackRepository } from "./repositories/feedback-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
 import { PgKnowledgeDocumentRepository } from "./repositories/knowledge-document-repository.js";
 import { PgKnowledgeVersionRepository } from "./repositories/knowledge-version-repository.js";
+import { PgMemberRepository } from "./repositories/member-repository.js";
 import { PgSessionRepository } from "./repositories/session-repository.js";
 import { PgTenantRepository } from "./repositories/tenant-repository.js";
 import { PgUserRepository } from "./repositories/user-repository.js";
@@ -44,7 +44,7 @@ import { LoginService } from "./services/login-service.js";
 import { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import { SearchSandboxService } from "./services/search-sandbox-service.js";
-import { InMemoryTicketRepository } from "./repositories/ticket-repository.js";
+import { PgTicketRepository } from "./repositories/ticket-repository.js";
 import { HybridRetriever } from "./retrieval/hybrid-retriever.js";
 import { CohereReranker } from "./retrieval/cohere-reranker.js";
 import { QueryRewriter } from "./retrieval/query-rewriter.js";
@@ -62,13 +62,20 @@ import { DoubleChargeWorkflow } from "./services/double-charge-workflow.js";
 import { FeedbackReviewService } from "./services/feedback-review-service.js";
 import { RoutedAgentService } from "./services/routed-agent-service.js";
 import { StandaloneQuestionWriter } from "./services/standalone-question-writer.js";
+import { MemberService } from "./services/member-service.js";
+import { TenantOverviewService } from "./services/tenant-overview-service.js";
+import { PgTicketAttachmentRepository } from "./repositories/ticket-attachment-repository.js";
+import { TicketAttachmentService } from "./services/ticket-attachment-service.js";
+import { TicketIntakeService } from "./services/ticket-intake-service.js";
 import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
 import { TicketTriager } from "./services/ticket-triager.js";
-import { TenantOverviewService } from "./services/tenant-overview-service.js";
-import { PgMemberRepository } from "./repositories/member-repository.js";
-import { MemberService } from "./services/member-service.js";
+import { ImageReader } from "./services/image-reader.js";
+import { getRefundRequestsTool } from "./agent/tools/get-refund-requests.js";
+import { searchResolvedTicketsTool } from "./agent/tools/search-resolved-tickets.js";
+import { PgTicketMemoryRepository } from "./repositories/ticket-memory-repository.js";
+import { TicketMemoryService } from "./services/ticket-memory-service.js";
 
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
@@ -110,7 +117,8 @@ const loginService = new LoginService(
   logger,
 );
 
-const ticketService = new TicketService(new InMemoryTicketRepository(seedTickets));
+const ticketRepository = new PgTicketRepository(pool);
+const ticketService = new TicketService(ticketRepository);
 const ticketSummaryService = new TicketSummaryService(ticketService, llm);
 const ticketSummaryStreamService = new TicketSummaryStreamService(ticketService, streamer);
 
@@ -206,6 +214,8 @@ const tools = new ToolRegistry(
     searchKnowledgeTool(retriever),
     computeRefundTool(billing, crm, { today }),
     proposeRefundTool(billing, crm, approvals, { today }),
+    getRefundRequestsTool(approvals),
+    searchResolvedTicketsTool(new TicketMemoryService(new PgTicketMemoryRepository(pool), embeddings)), // 9.3b
   ],
   { logger },
 );
@@ -269,7 +279,9 @@ const server = createApp({
   login: { service: loginService, cookie: sessionCookie }, // 8.2b
   tenants, // 8.3a
   tenantOverviewService: new TenantOverviewService(tenants), // 8.3b
-    memberService: new MemberService(new PgMemberRepository(pool), logger), // 8.5g
+  memberService: new MemberService(new PgMemberRepository(pool), logger), // 8.5g
+  ticketIntakeService: new TicketIntakeService(ticketRepository, crm, logger), // 9.1b
+   ticketAttachmentService: new TicketAttachmentService(ticketService, new PgTicketAttachmentRepository(pool), new ImageReader(llm)), // 9.2a, 9.2b
   isReady: () => pool.query("SELECT 1").then(() => true, () => false), // 8.1b : la base répond-elle ?
 }).listen(
   port,
@@ -277,7 +289,6 @@ const server = createApp({
     logger.info({ port, llm: llm.name, retrieval: askRetriever.mode }, `${appName} démarré`);
   },
 );
-
 // 8.5d : le répartiteur de charge réutilise ses connexions pendant 60 s. Si Node les fermait avant (5 s par défaut), certaines
 // requêtes partiraient sur une connexion morte : des erreurs 502 au hasard. C'est donc à nous d'attendre plus longtemps que lui.
 server.keepAliveTimeout = 65_000;

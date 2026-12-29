@@ -10,6 +10,7 @@ import { computeRefund } from "../policies/refund-policy.js";
 import { buildDoubleChargeAnswerMessage, doubleChargeAnswerSystem } from "../prompts/double-charge-answer.js";
 import type { Ticket } from "../types/ticket.js";
 import type { AgentToolCall } from "./agent-service.js";
+import { removeDraftReferences } from "../policies/client-draft.js";
 
 // Pourquoi le workflow s'est retiré, SANS rien créer. Le ticket ira à l'agent (6.2c).
 export type NotApplicableReason = "no_customer" | "no_duplicate" | "several_duplicates";
@@ -97,6 +98,6 @@ export class DoubleChargeWorkflow {
     }
     const guarded = guardOutput(text, ctx.tenantId); // le même contrôle de sortie que l'agent
     const { inputTokens, outputTokens } = response.usage;
-    return { answer: guarded.text, usage: { inputTokens, outputTokens }, outputFlags: guarded.flags };
+    return { answer: removeDraftReferences(guarded.text), usage: { inputTokens, outputTokens }, outputFlags: guarded.flags };
   }
 }
