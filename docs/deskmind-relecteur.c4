@@ -1,0 +1,44 @@
+// DeskMind : deux agents, un qui répond et un qui relit (leçon 9, étape 9.4a). Complète deskmind-agent.c4.
+// Idée centrale : le code vérifie ce qu'il sait vérifier, le relecteur compare le reste aux preuves, l'agent corrige.
+ 
+model {
+ 
+  extend deskmind.backend {
+    inventedMenus = component 'invented-menus' {
+      technology 'policies/invented-menus.ts, fonction pure (9.4a-2)'
+      description 'Un chemin « Paramètres > … » absent du ticket et des résultats est inventé. Gratuit. Repasse après chaque correction, 2 renvois au plus.'
+    }
+    draftVerifier = component 'DraftVerifier (le relecteur)' {
+      technology 'services/draft-verifier.ts, LLM + schéma (9.4a)'
+      description 'Ce qui est écrit est-il prouvé ? Cherche une invention, une solution dépassée, une promesse. Aucun outil, une seule relecture. En panne : il laisse passer.'
+    }
+  }
+ 
+  deskmind.backend.agentService -> deskmind.backend.inventedMenus '1. menus du brouillon'
+  deskmind.backend.agentService -> deskmind.backend.draftVerifier '2. ticket + résultats + réponse'
+  deskmind.backend.draftVerifier -> deskmind.backend.llmComplete 'des défauts, chacun avec sa preuve'
+}
+ 
+views {
+ 
+  view relecteur {
+    title 'Un agent répond, un autre relit (9.4a)'
+    description 'Le relecteur signale, il ne corrige pas. La correction revient à l’agent, qui a les outils et les règles.'
+    include llm, deskmind.backend.agentController, deskmind.backend.agentService, deskmind.backend.toolRegistry
+    include deskmind.backend.inventedMenus, deskmind.backend.draftVerifier, deskmind.backend.llmComplete
+  }
+ 
+  dynamic view relire {
+    title 'Un délai inventé, corrigé avant l’envoi (9.4a)'
+ 
+    deskmind.backend.agentService -> deskmind.backend.llmComplete 'dernier tour : la réponse est prête'
+    deskmind.backend.agentService -> deskmind.backend.inventedMenus 'aucun menu inventé'
+    deskmind.backend.agentService -> deskmind.backend.agentController 'statut « relecture », la réponse reste à l’écran'
+    deskmind.backend.agentService -> deskmind.backend.draftVerifier 'ticket + résultats + réponse'
+    deskmind.backend.draftVerifier -> deskmind.backend.llmComplete '« sous 24 heures » : dans aucun résultat'
+    deskmind.backend.agentService -> deskmind.backend.llmComplete 'les remarques, dans la même conversation'
+    deskmind.backend.agentService -> deskmind.backend.inventedMenus 'la correction n’a pas ajouté de menu'
+    deskmind.backend.agentService -> deskmind.backend.agentController 'done : la réponse corrigée'
+  }
+}
+ 

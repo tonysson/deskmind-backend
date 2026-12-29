@@ -32,6 +32,7 @@ import { InMemoryApprovalRequestRepository } from "../src/repositories/approval-
 import { PgKnowledgeChunkRepository } from "../src/repositories/knowledge-chunk-repository.js";
 import { HybridRetriever } from "../src/retrieval/hybrid-retriever.js";
 import { AgentService } from "../src/services/agent-service.js";
+import { DraftVerifier } from "../src/services/draft-verifier.js";
 
 const CONCURRENCY = 3; // 3 scénarios à la fois : chacun fait plusieurs appels au LLM
 const args = process.argv.slice(2);
@@ -85,6 +86,7 @@ function buildAgent(scenario: AgentScenario) {
     logger: quiet,
     today,
     tenantName: (tenantId) => ({ factura: "Factura", stocky: "Stocky" })[tenantId] ?? tenantId,
+    verifier: new DraftVerifier(llm), // 9.4a-3 : on évalue le MÊME agent que celui du serveur
     ...(effort === "low" || effort === "medium" || effort === "high" ? { effort } : {}),
   });
   return { agent, approvals, available: new Set(tools.definitions().map((d) => d.name)) };

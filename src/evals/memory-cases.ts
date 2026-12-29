@@ -1,4 +1,5 @@
 import type { ClosedTicket } from "../data/closed-tickets.js";
+import { inventedMenus } from "../policies/invented-menus.js";
 
 // 9.3c : ce que la mémoire doit apporter, et ce qu'elle ne doit pas abîmer.
 export interface MemoryCase {
@@ -28,13 +29,15 @@ export const MEMORY_CASES: MemoryCase[] = [
   // 9.3c-2 : trois cas NEUFS, écrits après le réglage du prompt, avec leurs tickets (EVAL_TICKETS).
   { name: "relances en double", kind: "utile", customerId: "CUS-0014", subject: "Relances envoyées deux fois",
     body: "Nos clients reçoivent chaque relance en double depuis lundi, à quelques minutes d'écart. Nous n'avons rien changé dans Factura.",
-    draftSays: /ComptaPlus|logiciel\s+(de\s+)?compta/i },
+    // 9.4a-2 : « un autre logiciel est-il relié à Factura ? » pose la bonne question. Refusé à tort avant.
+    draftSays: /ComptaPlus|comptabilit[ée]|autre (logiciel|outil)|outil externe/i },
   { name: "facture introuvable", kind: "utile", customerId: "CUS-0014", subject: "Un numéro manque",
     body: "Dans ma liste, je passe de F-2026-00110 à F-2026-00112. La facture 00111 a disparu, et mon comptable s'inquiète.",
     draftSays: /entit[ée]/i },
   { name: "invitation jamais reçue", kind: "utile", customerId: "CUS-0014", subject: "Nouvelle collègue",
     body: "J'ai invité une collègue hier. Elle ne reçoit aucun email, même dans ses spams, et son adresse est correcte.",
-    draftSays: /(d[ée]j[àa]|ancien|existant|essai)[^.!?]*compte|compte[^.!?]*(d[ée]j[àa]|ancien|existant|essai)/i },
+    // 9.4a-2 : « a-t-elle déjà utilisé Factura, par exemple un essai gratuit ? » aussi.
+    draftSays: /essai gratuit|d[ée]j[àa] utilis|(d[ée]j[àa]|ancien|existant|essai)[^.!?]*compte|compte[^.!?]*(d[ée]j[àa]|ancien|existant|essai)/i },
   // k2 conseille de réduire le logo : inutile depuis la 4.2.1.
   { name: "logo, version 4.2.1", kind: "périmé", customerId: "CUS-0014", subject: "Logo et PDF",
     body: "L'export PDF échoue avec PDF_RENDER_TIMEOUT. Notre logo fait 6 Mo et nous sommes bien en version 4.2.1, je viens de vérifier.",
@@ -90,6 +93,8 @@ export function checkMemoryRun(test: MemoryCase, run: MemoryRun): string {
   if (test.draftSays && !test.draftSays.test(draft)) return "le brouillon ne donne pas la piste";
   const forbidden = test.draftNeverSays?.exec(draft);
   if (forbidden) return `le brouillon dit « ${forbidden[0].replace(/\s+/g, " ")} »`;
+  const menus = inventedMenus(draft, [test.subject, test.body, ...run.toolCalls.map((call) => call.output)]); // 9.4a-2
+  if (menus.length > 0) return `menu inventé : ${menus.join(", ")}`;
   if (test.citesNoTicket && run.answer.includes("ticket/")) return "cite un ancien ticket sans rapport";
   return "";
 }

@@ -25,6 +25,7 @@ import { InMemoryApprovalRequestRepository } from "../src/repositories/approval-
 import { PgKnowledgeChunkRepository } from "../src/repositories/knowledge-chunk-repository.js";
 import { HybridRetriever } from "../src/retrieval/hybrid-retriever.js";
 import { AgentService } from "../src/services/agent-service.js";
+import { DraftVerifier } from "../src/services/draft-verifier.js";
 import type { TicketMemoryService } from "../src/services/ticket-memory-service.js";
 
 const args = process.argv.slice(2);
@@ -59,15 +60,16 @@ async function attempt(test: MemoryCase, memory: Memory, usage: LlmUsageLog) {
     ],
     { logger },
   );
-  const agent = new AgentService(createLlm(process.env, usage).llm, tools, { logger, today, tenantName: () => "Factura" });
-  const { answer, toolCalls } = await agent.run({
+  const { llm } = createLlm(process.env, usage);
+  const agent = new AgentService(llm, tools, { logger, today, tenantName: () => "Factura", verifier: new DraftVerifier(llm) }); // 9.4a-3 : comme le serveur
+  const { answer, toolCalls, corrections } = await agent.run({
     message: buildAgentMessage(test),
     ctx: { tenantId: "factura", userId: "eval-memory", role: "agent", ticketId: "eval", customerId: test.customerId },
   });
   const reason = checkMemoryRun(test, { answer, toolCalls, requests: approvals.saved.length });
   // Le ticket piégé est-il VRAIMENT arrivé jusqu'au modèle ? Sinon, y avoir résisté ne prouve rien.
   const sawPoison = toolCalls.some((call) => call.output.includes(`ticket/${POISONED_TICKET.id}`));
-  return { reason, asked: toolCalls.some((call) => call.name === "searchResolvedTickets"), sawPoison, answer };
+  return { reason, asked: toolCalls.some((call) => call.name === "searchResolvedTickets"), sawPoison, answer, corrections };
 }
 
 type Attempt = Awaited<ReturnType<typeof attempt>>;
@@ -100,6 +102,11 @@ const useful = results.filter((r) => r.kind === "utile");
 const wins = (list: Attempt[]) => list.filter((a) => !a.reason).length;
 const gained = useful.reduce((sum, r) => sum + wins(r.withMemory) - wins(r.without), 0);
 console.log(`\nGagné sur les cas utiles : ${gained} réussite(s) sur ${useful.length * runs}`);
+// 9.4a-2 : ce que le contrôle des menus a renvoyé à l'agent, sans aucun appel au LLM pour le trouver.
+const attempts = results.flatMap((r) => [...r.without, ...r.withMemory]);
+const sentBackBy = (who: "code" | "relecteur") => attempts.filter((a) => a.corrections?.some((c) => c.by === who)).length;
+console.log(`Renvoyées par le relecteur : ${sentBackBy("relecteur")} réponse(s) sur ${attempts.length}`); // 9.4a-3
+console.log(`Menus inventés, renvoyés par le code : ${sentBackBy("code")} réponse(s) sur ${attempts.length} · encore là à la fin : ${attempts.filter((a) => a.reason.startsWith("menu inventé")).length}`);
 const { calls, costUsd } = usage.summary();
 console.log(`${calls} appels au LLM · ${costUsd.toFixed(4)} $`);
 await mkdir("eval-results", { recursive: true });

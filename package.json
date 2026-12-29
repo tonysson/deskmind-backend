@@ -53,7 +53,8 @@
     "tickets:seed": "tsx --env-file-if-exists=.env scripts/tickets-seed.ts",
     "eval:captures": "tsx --env-file-if-exists=.env scripts/eval-captures.ts",
     "tickets:similar": "tsx --env-file-if-exists=.env scripts/tickets-similar.ts",
-    "eval:memory": "tsx --env-file-if-exists=.env scripts/eval-memory.ts"
+    "eval:memory": "tsx --env-file-if-exists=.env scripts/eval-memory.ts",
+    "eval:verifier": "tsx --env-file-if-exists=.env scripts/eval-verifier.ts"
   },
   "keywords": [],
   "author": "",

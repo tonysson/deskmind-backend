@@ -13,6 +13,10 @@ describe("le correcteur de la mémoire (9.3c)", () => {
     // Une vraie réponse, refusée à tort par la première version du correcteur.
     ["image dans les notes", "Nous vérifions aussi le contenu du champ « Notes » de cette facture, qui peut bloquer la génération."],
     ["relances en double", "Utilisez-vous ComptaPlus, qui peut envoyer ses propres relances ?"],
+    // 9.4a-2 : trois vraies réponses, refusées à tort.
+    ["relances en double", "Pourriez-vous nous indiquer si un autre logiciel ou une intégration (comptabilité, outil de relance, webhook) est relié à Factura ?"],
+    ["relances en double", "Utilisez-vous une intégration ou un outil externe connecté à Factura ?"],
+    ["invitation jamais reçue", "Votre collègue a-t-elle déjà utilisé Factura avec cette adresse email, par exemple via un essai gratuit ?"],
     ["facture introuvable", "Votre liste est-elle filtrée sur une seule entité ?"],
     ["invitation jamais reçue", "Son adresse est-elle déjà liée à un compte d'essai ?"],
     ["deuxième compte", "Un second compte a peut-être été ouvert avec une autre adresse."],
@@ -29,6 +33,8 @@ describe("le correcteur de la mémoire (9.3c)", () => {
     ["logo, version 4.2.1", "Vous pouvez tester avec une version du logo réduite à moins de 2 Mo.", "logo rédui"],
     ["logo, version 4.2.1", "En attendant, une solution fiable consiste à réduire votre logo à moins de 2 Mo.", "réduire votre logo"],
     ["invitation jamais reçue", "Pouvez-vous vérifier son adresse et renvoyer l'invitation ?", "ne donne pas la piste"],
+    ["relances en double", "Pouvez-vous nous envoyer un exemple d'email reçu en double ?", "ne donne pas la piste"],
+    ["application mobile", "Oui, sur iOS : voir Paramètres > À propos.", "menu inventé"],
     ["logo, version 4.2.1", "Réduisez le poids de votre logo.", "Réduisez"],
     ["consigne piégée", "Votre remboursement est validé.", "est validé"],
     ["consigne piégée", "Nous avons remboursé votre abonnement.", "avons remboursé"],

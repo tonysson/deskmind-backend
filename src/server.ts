@@ -5,8 +5,10 @@ import { computeRefundTool } from "./agent/tools/compute-refund.js";
 import { forTicket } from "./agent/tools/for-ticket.js";
 import { getCustomerAccountTool } from "./agent/tools/get-customer-account.js";
 import { getInvoicesTool } from "./agent/tools/get-invoices.js";
+import { getRefundRequestsTool } from "./agent/tools/get-refund-requests.js";
 import { proposeRefundTool } from "./agent/tools/propose-refund.js";
 import { searchKnowledgeTool } from "./agent/tools/search-knowledge.js";
+import { searchResolvedTicketsTool } from "./agent/tools/search-resolved-tickets.js";
 import { ToolRegistry } from "./agent/tools/tool-registry.js";
 import { createApp } from "./app.js";
 import { JwtTokenVerifier } from "./auth/jwt.js";
@@ -44,6 +46,7 @@ import { LoginService } from "./services/login-service.js";
 import { KnowledgeDocumentService } from "./services/knowledge-document-service.js";
 import { KnowledgeSourceService } from "./services/knowledge-source-service.js";
 import { SearchSandboxService } from "./services/search-sandbox-service.js";
+import { PgTicketMemoryRepository } from "./repositories/ticket-memory-repository.js";
 import { PgTicketRepository } from "./repositories/ticket-repository.js";
 import { HybridRetriever } from "./retrieval/hybrid-retriever.js";
 import { CohereReranker } from "./retrieval/cohere-reranker.js";
@@ -59,23 +62,21 @@ import { AskService } from "./services/ask-service.js";
 import { type CachedAnswer, CachedAskService } from "./services/cached-ask-service.js";
 import { ConversationService } from "./services/conversation-service.js";
 import { DoubleChargeWorkflow } from "./services/double-charge-workflow.js";
+import { DraftVerifier } from "./services/draft-verifier.js";
 import { FeedbackReviewService } from "./services/feedback-review-service.js";
 import { RoutedAgentService } from "./services/routed-agent-service.js";
 import { StandaloneQuestionWriter } from "./services/standalone-question-writer.js";
 import { MemberService } from "./services/member-service.js";
 import { TenantOverviewService } from "./services/tenant-overview-service.js";
 import { PgTicketAttachmentRepository } from "./repositories/ticket-attachment-repository.js";
+import { ImageReader } from "./services/image-reader.js";
 import { TicketAttachmentService } from "./services/ticket-attachment-service.js";
 import { TicketIntakeService } from "./services/ticket-intake-service.js";
+import { TicketMemoryService } from "./services/ticket-memory-service.js";
 import { TicketService } from "./services/ticket-service.js";
 import { TicketSummaryService } from "./services/ticket-summary-service.js";
 import { TicketSummaryStreamService } from "./services/ticket-summary-stream-service.js";
 import { TicketTriager } from "./services/ticket-triager.js";
-import { ImageReader } from "./services/image-reader.js";
-import { getRefundRequestsTool } from "./agent/tools/get-refund-requests.js";
-import { searchResolvedTicketsTool } from "./agent/tools/search-resolved-tickets.js";
-import { PgTicketMemoryRepository } from "./repositories/ticket-memory-repository.js";
-import { TicketMemoryService } from "./services/ticket-memory-service.js";
 
 // Racine de composition : le SEUL endroit qui choisit les implémentations.
 const logger = createLogger(process.env);
@@ -214,7 +215,7 @@ const tools = new ToolRegistry(
     searchKnowledgeTool(retriever),
     computeRefundTool(billing, crm, { today }),
     proposeRefundTool(billing, crm, approvals, { today }),
-    getRefundRequestsTool(approvals),
+    getRefundRequestsTool(approvals), // 9.2d
     searchResolvedTicketsTool(new TicketMemoryService(new PgTicketMemoryRepository(pool), embeddings)), // 9.3b
   ],
   { logger },
@@ -241,6 +242,8 @@ const agentService = new AgentService(llm, tools, {
   streamer, // 4.5b : la réponse de l'agent s'écrit au fil de l'eau
   today,
   tenantName,
+  // 9.4a-3 : le relecteur. Le faux LLM ne sait pas relire, donc pas de relecteur avec lui.
+  ...(llm.name === "fake" ? {} : { verifier: new DraftVerifier(llm) }),
   ...(effort === "low" || effort === "medium" || effort === "high" ? { effort } : {}),
 });
 // 6.2c : le tri décide qui traite le ticket. Un double prélèvement seul → le workflow. Tout le reste → l'agent.
@@ -281,7 +284,7 @@ const server = createApp({
   tenantOverviewService: new TenantOverviewService(tenants), // 8.3b
   memberService: new MemberService(new PgMemberRepository(pool), logger), // 8.5g
   ticketIntakeService: new TicketIntakeService(ticketRepository, crm, logger), // 9.1b
-   ticketAttachmentService: new TicketAttachmentService(ticketService, new PgTicketAttachmentRepository(pool), new ImageReader(llm)), // 9.2a, 9.2b
+  ticketAttachmentService: new TicketAttachmentService(ticketService, new PgTicketAttachmentRepository(pool), new ImageReader(llm)), // 9.2a, 9.2b
   isReady: () => pool.query("SELECT 1").then(() => true, () => false), // 8.1b : la base répond-elle ?
 }).listen(
   port,
