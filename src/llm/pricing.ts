@@ -15,6 +15,7 @@ const CACHE_READ_DEFAULT = 0.1;
 const PRICES: Record<string, ModelPrice> = {
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.05 },
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.05 },
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.05 }, // 9.5a
   "claude-haiku-5-5": { input: 0.1, output: 0.5 }, // tarif des prompts de 100K tokens ou moins
   fake: { input: 0, output: 0 },
 };
