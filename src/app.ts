@@ -45,6 +45,7 @@ import { ticketAttachmentRoutes } from "./routes/ticket-attachment-routes.js";
 import { ticketIntakeRoutes } from "./routes/ticket-intake-routes.js";
 import { ticketRoutes } from "./routes/ticket-routes.js";
 import type { TenantRepository } from "./repositories/tenant-repository.js";
+import type { AgentAnswerService } from "./services/agent-answer-service.js"; // 9.5b
 import type { AgentService } from "./services/agent-service.js";
 import type { AiBudgetService } from "./services/ai-budget-service.js";
 import type { AiUsageService } from "./services/ai-usage-service.js";
@@ -73,6 +74,7 @@ export interface AppDeps {
   conversationService?: ConversationService; // 5.9a : l'historique de /ask
   feedbackReviewService?: FeedbackReviewService; // 5.9d-3 : relire les 👎 (admin)
   agentService: Pick<AgentService, "stream">; // 6.2c : l'agent, ou l'aiguillage qui l'enveloppe
+  agentAnswerService?: AgentAnswerService; // 9.5b : les réponses de l'agent et leur avis 👍 / 👎
   approvalService: ApprovalService;
   tokenVerifier: TokenVerifier;
   logger: Logger;
@@ -147,10 +149,10 @@ export function createApp(deps: AppDeps) {
   if (deps.ticketIntakeService) {
     app.use("/tickets", authenticated, ticketIntakeRoutes(createTicketIntakeController({ ticketIntakeService: deps.ticketIntakeService })));
   }
-  // 9.2a : les images d'un ticket. rateLimit, pas limit : aucun appel à l'IA, donc le budget d'IA (7.5b) ne doit pas bloquer.
+  // 9.2a : les images d'un ticket. Joindre passe par rateLimit (pas d'IA). Lire l'image passe par limit : c'est un appel à l'IA (9.2b).
   if (deps.ticketAttachmentService) {
     const ticketAttachmentService = deps.ticketAttachmentService;
-    app.use("/tickets", authenticated, ticketAttachmentRoutes(createTicketAttachmentController({ ticketAttachmentService }), rateLimit,limit));
+    app.use("/tickets", authenticated, ticketAttachmentRoutes(createTicketAttachmentController({ ticketAttachmentService }), rateLimit, limit));
   }
   app.use("/ask", authenticated, askRoutes(createAskController(deps), limit));
   // 7.6 : ce que MON entreprise a dépensé en IA ce mois-ci (admin).

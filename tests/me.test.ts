@@ -44,7 +44,7 @@ describe("GET /me", () => {
       tenantId: "factura",
       tenantName: "Factura",
       role: "admin",
-      permissions: { manageKnowledge: true, viewAiUsage: true, viewTenants: false },
+      permissions: { manageKnowledge: true, viewAiUsage: true, viewAgentQuality: true, viewTenants: false },
     });
   });
 

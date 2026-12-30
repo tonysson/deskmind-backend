@@ -4,6 +4,7 @@ import OpenAI from "openai";
 import { PgBoss } from "pg-boss";
 import { createPool, databaseUrlFromEnv } from "./db/pool.js";
 import { OpenAiEmbeddingProvider } from "./embeddings/openai-embedding-provider.js";
+import { startAgentAnswerCleanup } from "./jobs/agent-answer-cleanup.js"; // 9.5b-3
 import { parseRetentionDays, startConversationCleanup } from "./jobs/conversation-cleanup.js";
 import { startIndexingWorker } from "./jobs/indexing-queue.js";
 import { startTicketMemory } from "./jobs/ticket-memory.js";
@@ -15,6 +16,7 @@ import { createLlm } from "./llm/create-llm-provider.js";
 import { LlmCallLogger } from "./observability/llm-call-logger.js";
 import { createLogger } from "./observability/logger.js";
 import { TenantCostTracker } from "./observability/tenant-cost-tracker.js";
+import { PgAgentAnswerRepository } from "./repositories/agent-answer-repository.js"; // 9.5b-3
 import { PgAiCostRepository } from "./repositories/ai-cost-repository.js";
 import { PgConversationRepository } from "./repositories/conversation-repository.js";
 import { PgKnowledgeChunkRepository } from "./repositories/knowledge-chunk-repository.js";
@@ -65,6 +67,7 @@ await startConversationCleanup(boss, new PgConversationRepository(pool), logger,
   retentionDays,
   cron: process.env.CONVERSATION_CLEANUP_CRON,
 });
+await startAgentAnswerCleanup(boss, new PgAgentAnswerRepository(pool), logger); // 9.5b-3
 await startTicketMemory(boss, new TicketMemoryService(new PgTicketMemoryRepository(pool), new OpenAiEmbeddingProvider(openai)), logger); // 9.3a
 logger.info({ concurrency, retentionDays }, "worker démarré");
 

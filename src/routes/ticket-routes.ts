@@ -16,5 +16,9 @@ export function ticketRoutes(
   router.post("/:id/summary", limit(1), controller.summary);
   router.post("/:id/summary/stream", limit(1), controller.summaryStream);
   router.post("/:id/assist", limit(5), agent.assist); // jusqu'à 6 tours de LLM + des embeddings
+  router.get("/answers/quality", agent.weeklyQuality); // 9.5c
+  router.get("/answers/flagged", agent.flaggedAnswers); // 9.5c-3
+  router.get("/:id/answers/latest", agent.latestAnswer); // 9.5b-5
+  router.put("/:id/answers/:answerId/rating", agent.rate); // 9.5b : aucun appel à l'IA, donc pas de limite
   return router;
 }

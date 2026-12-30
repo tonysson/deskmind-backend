@@ -54,6 +54,8 @@ import { QueryRewriter } from "./retrieval/query-rewriter.js";
 import { type RerankInfo, RerankingRetriever } from "./retrieval/reranking-retriever.js";
 import type { Retriever } from "./retrieval/retriever.js";
 import { RewritingRetriever } from "./retrieval/rewriting-retriever.js";
+import { PgAgentAnswerRepository } from "./repositories/agent-answer-repository.js"; // 9.5b
+import { AgentAnswerService } from "./services/agent-answer-service.js"; // 9.5b
 import { AgentService } from "./services/agent-service.js";
 import { AiBudgetService } from "./services/ai-budget-service.js";
 import { AiUsageService } from "./services/ai-usage-service.js";
@@ -268,6 +270,7 @@ const server = createApp({
   conversationService: new ConversationService(new PgConversationRepository(pool), logger, new StandaloneQuestionWriter(llm)), // 5.9a, 5.9b
   feedbackReviewService: new FeedbackReviewService(new PgFeedbackRepository(pool)), // 5.9d-3
   agentService: routedAgentService, // 6.2c
+  agentAnswerService: new AgentAnswerService(new PgAgentAnswerRepository(pool), logger), // 9.5b
   knowledgeSourceService,
   knowledgeDocumentService,
   searchSandboxService,

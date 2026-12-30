@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
 import { authOf } from "../middlewares/authenticate.js";
+import { canViewAgentQuality } from "../policies/agent-quality.js";
 import { canViewAiUsage } from "../policies/ai-usage.js";
 import { canManageKnowledge } from "../policies/knowledge-admin.js";
 import { canViewTenants } from "../policies/operator.js";
@@ -20,6 +21,7 @@ export function createMeController(deps: { tenants?: TenantRepository }) {
         permissions: {
           manageKnowledge: canManageKnowledge(auth), // l'onglet « Base de connaissances »
           viewAiUsage: canViewAiUsage(auth), // 7.6 : l'onglet « Consommation »
+          viewAgentQuality: canViewAgentQuality(auth), // 9.5c : l'onglet « Qualité »
           viewTenants: canViewTenants(auth), // 8.3b : l'écran « Clients » de l'équipe DeskMind
         },
       });
