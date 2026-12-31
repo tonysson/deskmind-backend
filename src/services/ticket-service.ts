@@ -1,26 +1,29 @@
 import type { AuthContext } from "../auth/auth-context.js";
-import { ConflictError, NotFoundError, ValidationError } from "../errors.js";
+import { ConflictError, NotFoundError } from "../errors.js";
 import { redactSensitive } from "../policies/sensitive-data.js";
-import type { TicketRepository } from "../repositories/ticket-repository.js";
-import { decodeCursor, encodeCursor } from "../types/page.js";
+import type { TicketFilter, TicketRepository } from "../repositories/ticket-repository.js";
 import type { Ticket } from "../types/ticket.js";
 
-// 5.2d-3 : ce que renvoie GET /tickets. Le curseur est opaque pour le front (base64url).
+// Ce que renvoie GET /tickets : une page, et de quoi dessiner les onglets et les numéros.
 export interface TicketListPage {
   items: Ticket[];
-  nextCursor: string | null;
-  total: number;
+  page: number; // la page vraiment rendue (voir list)
+  pageCount: number; // au moins 1, même sans ticket
+  counts: Record<TicketFilter, number>;
 }
 
 export class TicketService {
   private readonly repo: TicketRepository;
   constructor(repo: TicketRepository) { this.repo = repo; }
 
-  async list(tenantId: string, query: { limit: number; after?: string }): Promise<TicketListPage> {
-    const key = query.after ? decodeCursor(query.after) : null;
-    if (query.after && !key) throw new ValidationError("curseur de pagination invalide");
-    const page = await this.repo.listPage(tenantId, { limit: query.limit, after: key });
-    return { items: page.items, nextCursor: page.nextKey ? encodeCursor(page.nextKey) : null, total: page.total };
+  async list(tenantId: string, query: { filter: TicketFilter; page: number; limit: number }): Promise<TicketListPage> {
+    const { filter, limit } = query;
+    const counts = await this.repo.count(tenantId);
+    const pageCount = Math.max(1, Math.ceil(counts[filter] / limit));
+    // On vient de clore le seul ticket de la dernière page : elle n'existe plus. On rend la dernière qui existe, pas une page vide.
+    const page = Math.min(query.page, pageCount);
+    const items = await this.repo.list(tenantId, { filter, limit, offset: (page - 1) * limit });
+    return { items, page, pageCount, counts };
   }
 
   async get(tenantId: string, id: string) {

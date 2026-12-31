@@ -69,10 +69,10 @@ describe("API /tickets", () => {
     const res = await request(app).get("/tickets").set(await as("acme"));
     expect(res.status).toBe(200);
     expect(res.body.items.map((t: Ticket) => t.id)).toEqual(["t1"]);
-    expect(res.body).toMatchObject({ total: 1, nextCursor: null });
+    expect(res.body).toMatchObject({ page: 1, pageCount: 1, counts: { open: 1, closed: 0, all: 1 } });
   });
 
-  it("5.2d-3 : pagine du plus récent au plus ancien, sans doublon ni trou", async () => {
+  it("pagine du plus récent au plus ancien, sans doublon ni trou", async () => {
     // 5 tickets, dont deux à la MÊME heure (t3 et t4) : l'id doit les départager.
     const app = buildApp([
       makeTicket({ id: "t1", createdAt: "2026-11-28T09:00:00Z" }),
@@ -83,20 +83,38 @@ describe("API /tickets", () => {
     ]);
     const headers = await as("acme");
 
-    const p1 = await request(app).get("/tickets?limit=2").set(headers);
-    const p2 = await request(app).get(`/tickets?limit=2&after=${p1.body.nextCursor}`).set(headers);
-    const p3 = await request(app).get(`/tickets?limit=2&after=${p2.body.nextCursor}`).set(headers);
+    const get = async (page: number) => (await request(app).get(`/tickets?limit=2&page=${page}`).set(headers)).body;
+    const pages = [await get(1), await get(2), await get(3)];
 
-    const ids = (res: { body: { items: Ticket[] } }) => res.body.items.map((t) => t.id);
-    expect([ids(p1), ids(p2), ids(p3)]).toEqual([["t5", "t4"], ["t3", "t2"], ["t1"]]);
-    expect(p1.body.total).toBe(5);
-    expect(p3.body.nextCursor).toBeNull();
+    expect(pages.map((p) => p.items.map((t: Ticket) => t.id))).toEqual([["t5", "t4"], ["t3", "t2"], ["t1"]]);
+    expect(pages.map((p) => [p.page, p.pageCount])).toEqual([[1, 3], [2, 3], [3, 3]]);
   });
 
-  it("5.2d-3 : refuse un curseur abîmé et une limite hors bornes (400)", async () => {
+  it("filtre par statut, et compte chaque onglet", async () => {
+    const app = buildApp([
+      makeTicket({ id: "t1" }),
+      makeTicket({ id: "t2", status: "triaged" }), // pas clos, donc ouvert
+      makeTicket({ id: "t3", status: "closed" }),
+    ]);
+    const get = async (status: string) => (await request(app).get(`/tickets?status=${status}`).set(await as("acme"))).body;
+    const open = await get("open");
+
+    expect(open.items.map((t: Ticket) => t.id)).toEqual(["t2", "t1"]);
+    expect((await get("closed")).items.map((t: Ticket) => t.id)).toEqual(["t3"]);
+    expect(open.counts).toEqual({ open: 2, closed: 1, all: 3 }); // les trois nombres, quel que soit l'onglet
+  });
+
+  it("une page trop loin rend la dernière qui existe", async () => {
+    const app = buildApp([makeTicket({ id: "t1" }), makeTicket({ id: "t2" }), makeTicket({ id: "t3" })]);
+    const res = await request(app).get("/tickets?limit=2&page=9").set(await as("acme"));
+    expect(res.body).toMatchObject({ page: 2, pageCount: 2, items: [{ id: "t1" }] });
+  });
+
+  it("refuse un statut inconnu, une page 0 et une limite hors bornes (400)", async () => {
     const app = buildApp([makeTicket()]);
-    expect((await request(app).get("/tickets?after=pas-un-curseur").set(await as("acme"))).status).toBe(400);
-    expect((await request(app).get("/tickets?limit=1000").set(await as("acme"))).status).toBe(400);
+    for (const query of ["status=perdu", "page=0", "limit=1000"]) {
+      expect((await request(app).get(`/tickets?${query}`).set(await as("acme"))).status).toBe(400);
+    }
   });
 
   it("renvoie 404 pour le ticket d'un autre tenant", async () => {

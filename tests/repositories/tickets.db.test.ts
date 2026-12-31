@@ -33,15 +33,18 @@ describe.skipIf(!databaseUrl)("tickets (9.1a)", () => {
   });
 
   it("pagine du plus récent au plus ancien, sans oubli ni doublon", async () => {
-    const seen: string[] = [];
-    let after = null;
-    do {
-      const page = await tickets.listPage(tenantId, { limit: 1, after });
-      expect(page.total).toBe(3);
-      seen.push(...page.items.map((t) => t.id[0]!));
-      after = page.nextKey;
-    } while (after);
-    expect(seen).toEqual(["c", "b", "a"]);
+    const page = async (offset: number) => (await tickets.list(tenantId, { filter: "all", limit: 1, offset })).map((t) => t.id[0]);
+    expect([await page(0), await page(1), await page(2), await page(3)]).toEqual([["c"], ["b"], ["a"], []]);
+  });
+
+  it("filtre par statut, et compte chaque onglet", async () => {
+    const { id } = await tickets.create({ tenantId, subject: "à clore", body: "b" });
+    const before = await tickets.count(tenantId);
+    await tickets.close(tenantId, id, { resolution: "réglé", closedBy: "u" });
+    const ids = async (filter: "open" | "closed") => (await tickets.list(tenantId, { filter, limit: 100, offset: 0 })).map((t) => t.id);
+    expect(await tickets.count(tenantId)).toEqual({ open: before.open - 1, closed: before.closed + 1, all: before.all });
+    expect(await ids("closed")).toContain(id);
+    expect(await ids("open")).not.toContain(id);
   });
 
   it("rend un ticket à SON client seulement", async () => {

@@ -1,13 +1,14 @@
 import type pg from "pg";
-import type { PageKey } from "../types/page.js";
 import type { NewTicket, Ticket, TicketPriority, TicketStatus } from "../types/ticket.js";
 
-// 5.2d-3 : une page de tickets, des plus récents aux plus anciens. Dans un seul sens (« Charger plus ») :
-// la barre latérale est un fil qu'on déroule, pas un tableau qu'on feuillette.
-export interface TicketPage {
-  items: Ticket[];
-  nextKey: PageKey | null; // null = plus rien à charger
-  total: number; // le nombre affiché à côté du titre « Tickets »
+// Les onglets de la liste. « open » = tout ce qui n'est pas clos (donc aussi « triaged »).
+export const TICKET_FILTERS = ["open", "closed", "all"] as const;
+export type TicketFilter = (typeof TICKET_FILTERS)[number];
+
+export interface TicketListQuery {
+  filter: TicketFilter;
+  limit: number;
+  offset: number; // combien de tickets sauter : (page - 1) × limit
 }
 
 export interface TicketClosing {
@@ -16,7 +17,8 @@ export interface TicketClosing {
 }
 
 export interface TicketRepository {
-  listPage(tenantId: string, query: { limit: number; after: PageKey | null }): Promise<TicketPage>;
+  list(tenantId: string, query: TicketListQuery): Promise<Ticket[]>; // du plus récent au plus ancien
+  count(tenantId: string): Promise<Record<TicketFilter, number>>; // le nombre affiché sur chaque onglet
   findById(tenantId: string, id: string): Promise<Ticket | undefined>;
   create(ticket: NewTicket): Promise<Ticket>; // 9.1b
   close(tenantId: string, id: string, closing: TicketClosing): Promise<Ticket | undefined>; // 9.1c
@@ -34,11 +36,10 @@ interface TicketRow {
   created_at: Date;
   resolution: string | null;
   closed_at: Date | null;
-  sort_key: string;
 }
 
 const COLUMNS =
-  "id, tenant_id, customer_id, requester_email, subject, body, status, priority, created_at, resolution, closed_at, created_at::text AS sort_key";
+  "id, tenant_id, customer_id, requester_email, subject, body, status, priority, created_at, resolution, closed_at";
 
 function toTicket(row: TicketRow): Ticket {
   return {
@@ -60,24 +61,27 @@ function toTicket(row: TicketRow): Ticket {
 export class PgTicketRepository implements TicketRepository {
   constructor(private readonly db: Pick<pg.Pool, "query">) {}
 
-  async listPage(tenantId: string, { limit, after }: { limit: number; after: PageKey | null }): Promise<TicketPage> {
-    const [page, count] = await Promise.all([
-      this.db.query<TicketRow>(
-        `SELECT ${COLUMNS} FROM tickets
-         WHERE tenant_id = $1 AND ($2::timestamptz IS NULL OR (created_at, id) < ($2::timestamptz, $3::text))
-         ORDER BY created_at DESC, id DESC
-         LIMIT $4`,
-        [tenantId, after?.sortKey ?? null, after?.id ?? null, limit + 1], // une de plus, pour savoir s'il en reste
-      ),
-      this.db.query<{ total: number }>("SELECT count(*)::int AS total FROM tickets WHERE tenant_id = $1", [tenantId]),
-    ]);
-    const rows = page.rows.slice(0, limit);
-    const last = rows.at(-1);
-    return {
-      items: rows.map(toTicket),
-      nextKey: page.rows.length > limit && last ? { sortKey: last.sort_key, id: last.id } : null,
-      total: count.rows[0]?.total ?? 0,
-    };
+  async list(tenantId: string, { filter, limit, offset }: TicketListQuery): Promise<Ticket[]> {
+    const { rows } = await this.db.query<TicketRow>(
+      `SELECT ${COLUMNS} FROM tickets
+       WHERE tenant_id = $1 AND ($2 = 'all' OR (status = 'closed') = ($2 = 'closed'))
+       ORDER BY created_at DESC, id DESC -- à date égale, l'id départage : un ticket n'est jamais sur deux pages
+       LIMIT $3 OFFSET $4`,
+      [tenantId, filter, limit, offset],
+    );
+    return rows.map(toTicket);
+  }
+
+  // Les trois nombres en une seule lecture.
+  async count(tenantId: string): Promise<Record<TicketFilter, number>> {
+    const { rows } = await this.db.query<Record<TicketFilter, number>>(
+      `SELECT count(*) FILTER (WHERE status <> 'closed')::int AS open,
+              count(*) FILTER (WHERE status = 'closed')::int AS closed,
+              count(*)::int AS "all"
+       FROM tickets WHERE tenant_id = $1`,
+      [tenantId],
+    );
+    return rows[0]!; // un count rend toujours une ligne
   }
 
   // Le client est DANS la requête : le ticket d'un autre client est introuvable, comme s'il n'existait pas.
@@ -113,26 +117,21 @@ export class InMemoryTicketRepository implements TicketRepository {
   private readonly tickets = new Map<string, Ticket>();
   constructor(seed: Ticket[] = []) { for (const t of seed) this.tickets.set(t.id, t); }
 
-  async listPage(tenantId: string, query: { limit: number; after: PageKey | null }): Promise<TicketPage> {
-    // Le plus récent d'abord ; à date égale, l'id départage (comme (created_at, id) en SQL).
-    const position = (t: Ticket) => [Date.parse(t.createdAt), t.id] as const;
-    const isOlder = (t: Ticket, key: PageKey) => {
-      const [time, id] = position(t);
-      const keyTime = Date.parse(key.sortKey);
-      return time < keyTime || (time === keyTime && id < key.id);
-    };
-    const mine = [...this.tickets.values()]
-      .filter((t) => t.tenantId === tenantId)
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? 1 : -1));
-    const rest = query.after ? mine.filter((t) => isOlder(t, query.after!)) : mine;
+  async list(tenantId: string, { filter, limit, offset }: TicketListQuery): Promise<Ticket[]> {
+    return this.matching(tenantId, filter)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || (a.id < b.id ? 1 : -1))
+      .slice(offset, offset + limit);
+  }
 
-    const items = rest.slice(0, query.limit);
-    const last = items.at(-1);
-    return {
-      items,
-      nextKey: rest.length > query.limit && last ? { sortKey: last.createdAt, id: last.id } : null,
-      total: mine.length,
-    };
+  async count(tenantId: string): Promise<Record<TicketFilter, number>> {
+    const size = (filter: TicketFilter) => this.matching(tenantId, filter).length;
+    return { open: size("open"), closed: size("closed"), all: size("all") };
+  }
+
+  private matching(tenantId: string, filter: TicketFilter): Ticket[] {
+    return [...this.tickets.values()].filter(
+      (t) => t.tenantId === tenantId && (filter === "all" || (t.status === "closed") === (filter === "closed")),
+    );
   }
 
   async create(ticket: NewTicket): Promise<Ticket> {

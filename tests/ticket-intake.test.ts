@@ -71,7 +71,7 @@ describe("POST /tickets (9.1b)", () => {
       expect((await post({ ...valid, ...bad })).status).toBe(400);
     }
     expect((await post(valid, "deskmind", "operator")).status).toBe(403);
-    expect((await get("/tickets")).body.total).toBe(0);
+    expect((await get("/tickets")).body.counts.all).toBe(0);
   });
 
   it("masque un numéro de carte avant de l'enregistrer", async () => {
