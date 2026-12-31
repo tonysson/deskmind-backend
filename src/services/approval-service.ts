@@ -3,12 +3,18 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import type { Logger } from "../observability/logger.js";
 import { approvalScope, canApprove, type ApprovalDenial } from "../policies/approval.js";
 import type { ApprovalRequestRepository } from "../repositories/approval-request-repository.js";
+import type { UserDirectory } from "../repositories/user-repository.js";
 import type { ApprovalListFilter, ApprovalRequest } from "../types/approval.js";
 import { decodeCursor, encodeCursor, type Page, type PageDirection } from "../types/page.js";
 
 // Une demande + « l'utilisateur connecté peut-il la trancher ? ». Le front affiche les boutons selon ce champ,
 // mais c'est decide() qui fait foi : un bouton caché n'est pas une sécurité.
-export type ApprovalView = ApprovalRequest & { canDecide: boolean };
+// Les e-mails servent à l'affichage : null = la personne n'a plus accès (ou personne n'a encore décidé).
+export type ApprovalView = ApprovalRequest & {
+  canDecide: boolean;
+  requestedByEmail: string | null;
+  decidedByEmail: string | null;
+};
 
 // 5.2d-2 : une page de demandes + le compteur de l'onglet (« 3 à trancher », sur TOUT le tenant, pas sur la page).
 export interface ListApprovalsQuery extends ApprovalListFilter {
@@ -28,6 +34,7 @@ export class ApprovalService {
   constructor(
     private readonly approvals: ApprovalRequestRepository,
     private readonly logger: Logger,
+    private readonly users: UserDirectory,
   ) {}
 
   async list(auth: AuthContext, query: ListApprovalsQuery): Promise<ApprovalListPage> {
@@ -42,7 +49,7 @@ export class ApprovalService {
       this.approvals.countDecidable(auth.tenantId, approvalScope(auth)),
     ]);
     return {
-      items: page.items.map((r) => this.view(auth, r)),
+      items: await this.views(auth, page.items),
       nextCursor: page.nextKey ? encodeCursor(page.nextKey) : null,
       prevCursor: page.prevKey ? encodeCursor(page.prevKey) : null,
       total: page.total,
@@ -88,9 +95,20 @@ export class ApprovalService {
     return this.view(auth, decided);
   }
 
-  private view(auth: AuthContext, request: ApprovalRequest): ApprovalView {
-    const canDecide =
-      request.status === "pending" && canApprove(auth, { level: request.requiredLevel, requestedBy: request.requestedBy }).allowed;
-    return { ...request, canDecide };
+  private async view(auth: AuthContext, request: ApprovalRequest): Promise<ApprovalView> {
+    const [view] = await this.views(auth, [request]);
+    return view!;
+  }
+
+  // Toute la page d'un coup : UNE requête pour les e-mails, pas une par demande.
+  private async views(auth: AuthContext, requests: ApprovalRequest[]): Promise<ApprovalView[]> {
+    const ids = new Set(requests.flatMap((r) => (r.decidedBy ? [r.requestedBy, r.decidedBy] : [r.requestedBy])));
+    const emails = await this.users.emailsOf(auth.tenantId, [...ids]);
+    return requests.map((r) => ({
+      ...r,
+      canDecide: r.status === "pending" && canApprove(auth, { level: r.requiredLevel, requestedBy: r.requestedBy }).allowed,
+      requestedByEmail: emails.get(r.requestedBy) ?? null,
+      decidedByEmail: r.decidedBy ? (emails.get(r.decidedBy) ?? null) : null,
+    }));
   }
 }

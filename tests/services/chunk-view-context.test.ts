@@ -2,6 +2,7 @@ import { pino } from "pino";
 import { describe, expect, it } from "vitest";
 import { KnowledgeDocumentService } from "../../src/services/knowledge-document-service.js";
 import { InMemoryChunkRepository, InMemoryDocumentRepository, RecordingQueue } from "../helpers/knowledge.js";
+import { directory } from "../helpers/users.js";
 
 // 5.7e-2 : l'explorateur reçoit le contexte de chaque chunk (ou null), pour que l'admin le relise.
 const MARKDOWN = `---
@@ -23,7 +24,7 @@ Texte.
 describe("5.7e-2 : le contexte dans l'explorateur de chunks", () => {
   it("rend le contexte quand il existe, et null sinon", async () => {
     const chunks = new InMemoryChunkRepository();
-    const service = new KnowledgeDocumentService(new InMemoryDocumentRepository(), new RecordingQueue(), pino({ level: "silent" }), chunks);
+    const service = new KnowledgeDocumentService(new InMemoryDocumentRepository(), new RecordingQueue(), pino({ level: "silent" }), chunks, directory());
     const admin = { userId: "admin-1", tenantId: "factura", role: "admin" as const };
     await service.submit(admin, { originalName: "cloture.md", bytes: Buffer.from(MARKDOWN) });
     const base = { documentId: "factura/cloture", tenantId: "factura", audience: "public" as const, trust: "untrusted" as const, title: "Clôture", section: "Clôture" };

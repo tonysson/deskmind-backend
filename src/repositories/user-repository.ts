@@ -13,8 +13,13 @@ export interface UserRepository {
   invite(user: { email: string; tenantId: string; role: Role }): Promise<void>;
 }
 
+// Pour AFFICHER une personne : ses actions sont enregistrées avec son identifiant, l'écran montre son e-mail.
+export interface UserDirectory {
+  emailsOf(tenantId: string, userIds: string[]): Promise<Map<string, string>>; // identifiant → e-mail
+}
+
 // 8.2b : les personnes autorisées, avec leur client et leur rôle.
-export class PgUserRepository implements UserRepository {
+export class PgUserRepository implements UserRepository, UserDirectory {
   constructor(private readonly db: Pick<pg.Pool, "query">) {}
 
   // null = cette personne existe chez Auth0, mais personne ne l'a invitée dans DeskMind.
@@ -43,5 +48,15 @@ export class PgUserRepository implements UserRepository {
        ON CONFLICT (email) DO UPDATE SET tenant_id = EXCLUDED.tenant_id, role = EXCLUDED.role`,
       [email, tenantId, role],
     );
+  }
+
+  // Une seule requête pour toute une page. Une personne retirée, ou d'un autre client, n'est pas dans le résultat.
+  async emailsOf(tenantId: string, userIds: string[]): Promise<Map<string, string>> {
+    if (userIds.length === 0) return new Map();
+    const { rows } = await this.db.query<{ id: string; email: string }>(
+      "SELECT id, email FROM users WHERE tenant_id = $1 AND id = ANY($2::text[])",
+      [tenantId, userIds],
+    );
+    return new Map(rows.map((r) => [r.id, r.email]));
   }
 }

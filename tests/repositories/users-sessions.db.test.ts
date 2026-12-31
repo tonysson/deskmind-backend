@@ -39,6 +39,15 @@ describe.skipIf(!databaseUrl)("utilisateurs et sessions (8.2b)", () => {
     expect(await users.findForLogin({ subject: `voleur-${run}`, email: email("bob"), emailVerified: true })).toBeNull();
   });
 
+  it("e-mails d'une page : ceux de CE client seulement, les inconnus sont absents", async () => {
+    await users.invite({ email: email("dora"), tenantId: "factura", role: "agent" });
+    await users.invite({ email: email("eric"), tenantId: "stocky", role: "agent" });
+    const { rows } = await pool.query<{ id: string }>("SELECT id FROM users WHERE email = ANY($1) ORDER BY email", [[email("dora"), email("eric")]]);
+    const ids = rows.map((r) => r.id);
+
+    expect(await users.emailsOf("factura", [...ids, "kb:import"])).toEqual(new Map([[ids[0], email("dora")]]));
+  });
+
   it("session : un changement de rôle compte tout de suite ; expirée ou supprimée, elle ne vaut plus rien", async () => {
     await users.invite({ email: email("carl"), tenantId: "factura", role: "agent" });
     const carl = (await users.findForLogin({ subject: `c-${run}`, email: email("carl"), emailVerified: true }))!;

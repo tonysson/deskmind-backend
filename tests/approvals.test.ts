@@ -14,6 +14,7 @@ import type { NewApprovalRequest } from "../src/types/approval.js";
 import { unusedAgentService } from "./helpers/agent.js";
 import { InMemoryApprovalRequestRepository } from "./helpers/approvals.js";
 import { unusedAskService } from "./helpers/ask.js";
+import { directory } from "./helpers/users.js";
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";
 const silent = pino({ level: "silent" });
@@ -45,7 +46,7 @@ beforeEach(async () => {
   const ticketService = new TicketService(new InMemoryTicketRepository([]));
   const llm = new FakeLlmProvider();
   app = createApp({
-    approvalService: new ApprovalService(approvals, silent),
+    approvalService: new ApprovalService(approvals, silent, directory({ "agent-1": "alice@factura.fr" })),
     ticketService,
     ticketSummaryService: new TicketSummaryService(ticketService, llm),
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, llm),
@@ -68,6 +69,12 @@ describe("GET /approvals", () => {
     expect(asAgent.status).toBe(200);
     expect(asAgent.body).toMatchObject({ items: [{ id, amountTtcCents: 10680, canDecide: false }], counts: { toDecide: 0 } });
     expect(asLead.body).toMatchObject({ items: [{ id, canDecide: true }], counts: { toDecide: 1 } });
+  });
+
+  it("montre l'e-mail de la personne, et null si elle n'a plus accès", async () => {
+    await approvals.decide("factura", id, { status: "approved", decidedBy: "lead-parti" });
+    const res = await request(app).get("/approvals").set(await as("lead-1", "team_lead"));
+    expect(res.body.items[0]).toMatchObject({ requestedByEmail: "alice@factura.fr", decidedBy: "lead-parti", decidedByEmail: null });
   });
 
   it("un autre tenant ne voit rien", async () => {

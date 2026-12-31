@@ -17,6 +17,7 @@ import { unusedAgentService } from "./helpers/agent.js";
 import { unusedApprovalService } from "./helpers/approvals.js";
 import { StubRetriever } from "./helpers/ask.js";
 import { InMemoryChunkRepository, InMemoryDocumentRepository, RecordingQueue } from "./helpers/knowledge.js";
+import { directory } from "./helpers/users.js";
 
 const SECRET = "secret-de-test-de-plus-de-32-caracteres";
 
@@ -49,7 +50,7 @@ function buildApp() {
     ticketSummaryStreamService: new TicketSummaryStreamService(ticketService, llm),
     askService: new AskService(new StubRetriever([]), llm, llm),
     agentService: unusedAgentService(),
-    knowledgeDocumentService: new KnowledgeDocumentService(documents, queue, pino({ level: "silent" }), chunks),
+    knowledgeDocumentService: new KnowledgeDocumentService(documents, queue, pino({ level: "silent" }), chunks, directory({ "admin-1": "alice@factura.fr" })),
     tokenVerifier: new JwtTokenVerifier(SECRET),
     logger: pino({ level: "silent" }),
   });
@@ -73,6 +74,15 @@ describe("POST /knowledge/documents (import)", () => {
     expect(res.body).toMatchObject({ queued: true, document: { id: "factura/tarifs", status: "queued", publication: "pending_review" } });
     expect(res.body.document).not.toHaveProperty("content");
     expect(queue.enqueued).toEqual(["factura/tarifs"]);
+  });
+
+  it("montre l'e-mail de la personne qui a importé, dans la fiche et dans la liste", async () => {
+    const { app } = buildApp();
+    const res = await upload(app, markdown());
+    const list = await request(app).get("/knowledge/documents").set(await as("admin-2"));
+
+    expect(res.body.document).toMatchObject({ uploadedByEmail: "alice@factura.fr", publishedByEmail: null });
+    expect(list.body.items).toMatchObject([{ uploadedByEmail: "alice@factura.fr" }]);
   });
 
   it("200 : le MÊME fichier réimporté n'est pas remis en file", async () => {

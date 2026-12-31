@@ -13,6 +13,7 @@ import type {
   KnowledgeDocumentRepository,
   KnowledgeDocumentSummary,
 } from "../repositories/knowledge-document-repository.js";
+import type { UserDirectory } from "../repositories/user-repository.js";
 import type { Audience, DocumentMetadata, Trust } from "../types/knowledge.js";
 import { decodeCursor, encodeCursor, type Page, type PageDirection } from "../types/page.js";
 
@@ -53,6 +54,9 @@ export type Publication = "repository" | "pending_review" | "published";
 export interface DocumentView extends Omit<KnowledgeDocumentSummary, "contentHash"> {
   publication: Publication;
   canPublish: boolean; // l'utilisateur COURANT peut-il publier ? (le front affiche le bouton seulement si oui)
+  // Pour l'affichage. null = la personne n'a plus accès, ou il n'y en a pas (dépôt Git, pas encore publié).
+  uploadedByEmail: string | null;
+  publishedByEmail: string | null;
 }
 
 // 5.2d : une page de la liste + les compteurs du tenant (affichés en tête de l'écran).
@@ -99,7 +103,7 @@ export interface SubmitResult {
   queued: boolean; // false = le même fichier était déjà là : rien à refaire
 }
 
-function publicationOf(doc: KnowledgeDocumentSummary): Publication {
+function publicationOf(doc: Pick<KnowledgeDocumentSummary, "origin" | "publishedAt">): Publication {
   if (doc.origin === "repository") return "repository";
   return doc.publishedAt ? "published" : "pending_review";
 }
@@ -112,6 +116,7 @@ export class KnowledgeDocumentService {
     private readonly queue: IndexingQueue,
     private readonly logger: Logger,
     private readonly chunks: KnowledgeChunkRepository, // 5.4a : pour l'explorateur de chunks
+    private readonly users: UserDirectory,
   ) {}
 
   async submit(auth: AuthContext, file: UploadedFile, options: SubmitOptions = { audience: "internal" }): Promise<SubmitResult> {
@@ -211,7 +216,7 @@ export class KnowledgeDocumentService {
       this.documents.counts(auth.tenantId),
     ]);
     return {
-      items: page.items.map((doc) => this.toView(auth, doc)),
+      items: await this.toViews(auth, page.items),
       nextCursor: page.nextKey ? encodeCursor(page.nextKey) : null,
       prevCursor: page.prevKey ? encodeCursor(page.prevKey) : null,
       total: page.total,
@@ -226,7 +231,8 @@ export class KnowledgeDocumentService {
     // Autre tenant ou inexistant : la même réponse (on ne révèle pas qu'un id existe ailleurs).
     if (!doc || doc.tenantId !== auth.tenantId) throw new NotFoundError("Document introuvable");
     const { content: _content, ...summary } = doc;
-    return this.toView(auth, summary);
+    const [view] = await this.toViews(auth, [summary]);
+    return view!;
   }
 
   // 5.4a : ce que le modèle lira, chunk par chunk. Réservé aux admins : on y voit aussi les imports pas encore relus.
@@ -237,7 +243,8 @@ export class KnowledgeDocumentService {
 
     const page = await this.chunks.listByDocument(id, auth.tenantId, afterPosition, query.limit);
     const items = page.chunks.slice(0, query.limit).map(({ chunk, position }): ChunkView => ({
-      id: chunk.id, position, section: chunk.section, text: chunk.text, audience: chunk.audience, trust: chunk.trust,context: chunk.context ?? null,
+      id: chunk.id, position, section: chunk.section, text: chunk.text, audience: chunk.audience, trust: chunk.trust,
+      context: chunk.context ?? null,
     }));
     const last = items.at(-1);
     return {
@@ -288,13 +295,19 @@ export class KnowledgeDocumentService {
     if (!canManageKnowledge(auth)) throw new ForbiddenError("Réservé aux admins de la base de connaissances");
   }
 
-  private toView(auth: AuthContext, doc: KnowledgeDocumentSummary): DocumentView {
-    const { contentHash: _hash, ...rest } = doc;
-    const publication = publicationOf(doc);
-    return {
-      ...rest,
-      publication,
-      canPublish: publication === "pending_review" && doc.status === "indexed" && canPublish(auth, doc).allowed,
-    };
+  // Toute la page d'un coup : UNE requête pour les e-mails, pas une par document.
+  private async toViews(auth: AuthContext, docs: KnowledgeDocumentSummary[]): Promise<DocumentView[]> {
+    const ids = new Set(docs.flatMap((doc) => (doc.publishedBy ? [doc.uploadedBy, doc.publishedBy] : [doc.uploadedBy])));
+    const emails = await this.users.emailsOf(auth.tenantId, [...ids]);
+    return docs.map(({ contentHash: _hash, ...doc }) => {
+      const publication = publicationOf(doc);
+      return {
+        ...doc,
+        publication,
+        canPublish: publication === "pending_review" && doc.status === "indexed" && canPublish(auth, doc).allowed,
+        uploadedByEmail: emails.get(doc.uploadedBy) ?? null,
+        publishedByEmail: doc.publishedBy ? (emails.get(doc.publishedBy) ?? null) : null,
+      };
+    });
   }
 }

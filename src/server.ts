@@ -199,7 +199,8 @@ const knowledgeDocumentService = new KnowledgeDocumentService(
   new PgKnowledgeDocumentRepository(pool),
   await PgBossIndexingQueue.create(boss),
   logger,
-  chunks, // 5.4a : l'explorateur de chunks lit le même repository que la recherche
+  chunks,
+  new PgUserRepository(pool),
 );
 
 // Agent : les clients des systèmes métier, les outils derrière le registre, puis la boucle.
@@ -209,7 +210,7 @@ const billing = await JsonFileBillingClient.load("data/billing/invoices.json");
 const today = () => process.env.AGENT_TODAY ?? new Date().toISOString().slice(0, 10);
 // Validation humaine : le MÊME repository pour l'outil (crée les demandes) et le service (les tranche).
 const approvals = new PgApprovalRequestRepository(pool);
-const approvalService = new ApprovalService(approvals, logger);
+const approvalService = new ApprovalService(approvals, logger, new PgUserRepository(pool));
 const tools = new ToolRegistry(
   [
     getCustomerAccountTool(crm),
