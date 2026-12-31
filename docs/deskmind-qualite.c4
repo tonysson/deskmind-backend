@@ -1,0 +1,83 @@
+// DeskMind : la qualité de l'agent, suivie avec les avis (leçon 9, étape 9.5). Complète deskmind-agent.c4 et deskmind-conversations.c4.
+// Idée centrale : celui qui juge une réponse, c'est la personne qui l'a lue. Pas un LLM.
+ 
+model {
+ 
+  extend deskmind.front {
+    answerRating = component '👍 / 👎 sous la réponse' {
+      technology 'features/agent/AnswerRating.tsx (9.5b)'
+      description 'Un clic suffit. Commentaire facultatif après un 👎. Après F5, la réponse et l’avis reviennent de la base.'
+    }
+    qualityPage = component 'Page « Qualité »' {
+      technology 'routes/quality.tsx, features/quality (9.5c)'
+      description 'Une barre par semaine, puis les réponses notées 👎 avec leur commentaire. Pas de pourcentage sous 5 avis.'
+    }
+  }
+ 
+  extend deskmind.backend {
+    agentAnswerService = component 'AgentAnswerService' {
+      technology 'services/agent-answer-service.ts (9.5b)'
+      description 'Garde chaque réponse, puis l’avis. Base en panne : la réponse reste à l’écran, on ne peut juste pas la noter. Commentaire masqué avant d’être rangé.'
+    }
+    qualityPolicy = component 'agent-quality' {
+      technology 'policies/agent-quality.ts, fonction pure (9.5c)'
+      description 'Qui voit les chiffres : team lead, head of support, admin.'
+    }
+    agentAnswerRepository = component 'PgAgentAnswerRepository' {
+      technology 'SQL explicite (pg) (9.5b)'
+      description 'Table agent_answers. La base compte par semaine. Ne rend jamais le nom de la personne qui a noté.'
+    }
+  }
+ 
+  extend deskmind.worker {
+    agentAnswerCleanup = component 'agent-answer-cleanup' {
+      technology 'jobs/agent-answer-cleanup.ts, cron pg-boss (9.5b)'
+      description 'Chaque nuit à 3 h 10 : supprime les réponses de plus de 30 jours, avec leur avis.'
+    }
+  }
+ 
+  client -> deskmind.front.answerRating '👍 ou 👎'
+  teamLead -> deskmind.front.qualityPage 'suit les semaines, relit les 👎'
+  deskmind.front.answerRating -> deskmind.backend.agentController 'PUT …/answers/:answerId/rating, GET …/answers/latest'
+  deskmind.front.qualityPage -> deskmind.backend.agentController 'GET /tickets/answers/quality et /flagged'
+  deskmind.backend.agentController -> deskmind.backend.agentAnswerService 'record, latest, rate, weeklyQuality, flagged'
+  deskmind.backend.agentAnswerService -> deskmind.backend.qualityPolicy 'a le droit de voir les chiffres ?'
+  deskmind.backend.agentAnswerService -> deskmind.backend.sensitiveData 'masquer le commentaire'
+  deskmind.backend.agentAnswerService -> deskmind.backend.agentAnswerRepository 'tenant de l’identité'
+  deskmind.backend.agentAnswerRepository -> deskmind.db 'table agent_answers' {
+    technology 'SQL'
+  }
+  deskmind.worker.agentAnswerCleanup -> deskmind.db 'DELETE après 30 jours' {
+    technology 'SQL'
+  }
+}
+ 
+views {
+ 
+  view qualite {
+    title 'Suivre la qualité de l’agent (9.5)'
+    description 'Les agents du support notent, les responsables regardent, la purge efface.'
+    include client, teamLead, deskmind.db
+    include deskmind.front.answerRating, deskmind.front.qualityPage
+    include deskmind.backend.agentController, deskmind.backend.agentAnswerService, deskmind.backend.qualityPolicy
+    include deskmind.backend.sensitiveData, deskmind.backend.agentAnswerRepository
+    include deskmind.worker.agentAnswerCleanup
+  }
+ 
+  dynamic view avis {
+    title 'D’une mauvaise réponse à sa relecture (9.5)'
+ 
+    deskmind.backend.agentController -> deskmind.backend.agentAnswerService 'record : la réponse est gardée'
+    deskmind.backend.agentAnswerService -> deskmind.backend.agentAnswerRepository 'elle reçoit un identifiant'
+    client -> deskmind.front.answerRating '👎 « la piste du deuxième compte manque »'
+    deskmind.front.answerRating -> deskmind.backend.agentController 'PUT …/rating'
+    deskmind.backend.agentController -> deskmind.backend.agentAnswerService 'rate'
+    deskmind.backend.agentAnswerService -> deskmind.backend.sensitiveData 'commentaire masqué'
+    deskmind.backend.agentAnswerService -> deskmind.backend.agentAnswerRepository 'avis enregistré'
+    teamLead -> deskmind.front.qualityPage 'ouvre « Qualité »'
+    deskmind.front.qualityPage -> deskmind.backend.agentController 'GET …/flagged'
+    deskmind.backend.agentController -> deskmind.backend.agentAnswerService 'flagged : rôle vérifié'
+    deskmind.worker.agentAnswerCleanup -> deskmind.db '30 jours plus tard : tout est supprimé'
+  }
+}
+ 

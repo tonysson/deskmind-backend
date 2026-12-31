@@ -57,6 +57,8 @@ model {
   }
   deskmind.backend.loginService -> deskmind.backend.userRepository 'personne invitée ? créer la session'
   deskmind.backend.userRepository -> deskmind.db 'tables users, sessions, tenants'
+  deskmind.backend.approvalService -> deskmind.backend.userRepository 'identifiants → e-mails, à l’affichage seulement'
+  deskmind.backend.docService -> deskmind.backend.userRepository 'identifiants → e-mails, à l’affichage seulement'
   deskmind.backend.authenticate -> deskmind.backend.sessionCookie 'lire le cookie, vérifier l’origine'
   deskmind.backend.authenticate -> deskmind.backend.loginService 'session → entreprise + rôle'
  
